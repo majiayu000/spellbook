@@ -302,7 +302,7 @@ def layer_geo(ip):
         d = json.loads(b)
         if st != 200 or not isinstance(d.get("location"), dict):
             raise ValueError
-        out["sources"]["internetdata"] = {"country": d["location"].get("country") or None, "asn": (d.get("asn") or {}).get("asn"), "company": (d.get("company") or {}).get("name")}
+        out["sources"]["internetdata"] = {"country": d["location"].get("country") or None, "asn": (d.get("asn") or {}).get("asn")}
     except Exception:
         out["sources"]["internetdata"] = {"error": f"HTTP {st}: {b[:120]}"}
     countries = [v.get("country") for v in out["sources"].values() if isinstance(v, dict) and v.get("country")]

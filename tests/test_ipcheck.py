@@ -451,7 +451,6 @@ class DataLayerTests(unittest.TestCase):
             (200, json.dumps({
                 "location": {"country": "US"},
                 "asn": {"asn": 7922, "name": "Comcast Cable"},
-                "company": {"name": "Comcast Cable"},
             })),
         ]
         with mock.patch.object(ipcheck, "_get", side_effect=geo_responses):
@@ -460,7 +459,7 @@ class DataLayerTests(unittest.TestCase):
         self.assertFalse(geo["split"])
         self.assertEqual(
             geo["sources"]["internetdata"],
-            {"country": "US", "asn": 7922, "company": "Comcast Cable"},
+            {"country": "US", "asn": 7922},
         )
 
         asn = ipcheck.layer_asn(geo, rdap)
@@ -476,7 +475,7 @@ class DataLayerTests(unittest.TestCase):
         us = json.dumps({"country": "US", "region": "VA", "city": "A", "org": "AS1 Comcast"})
         us_ipapi = json.dumps({"countryCode": "US", "regionName": "VA", "city": "A"})
         us_ipwho = json.dumps({"country_code": "US", "region": "VA", "city": "A"})
-        internetdata = json.dumps({"location": {"country": "ES"}, "asn": {"asn": 1}, "company": {"name": "X"}})
+        internetdata = json.dumps({"location": {"country": "ES"}, "asn": {"asn": 1}})
         with mock.patch.object(
             ipcheck, "_get",
             side_effect=[(200, us), (200, us_ipapi), (200, us_ipwho), (200, internetdata)],
