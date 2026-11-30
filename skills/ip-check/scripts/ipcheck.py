@@ -6,6 +6,7 @@
 
 用法:
   python3 ipcheck.py <IP>
+  python3 ipcheck.py <IP> --internetdata              # 可选：将被查 IP 发送给 InternetData
   python3 ipcheck.py socks5://user:pass@host:port      # 带凭证，多跑代理实测层
   python3 ipcheck.py <IP> --proxy socks5://user:pass@host:port  # IP 和代理分开
   环境变量 IPQS_KEY / ABUSEIPDB_KEY 存在时自动启用对应检测
@@ -278,26 +279,69 @@ def layer_rdap(ip):
     return out
 
 
-# ---------- 第 2 层：地理三库 ----------
-def layer_geo(ip):
+# ---------- 第 2 层：地理库 ----------
+def layer_geo(ip, *, internetdata=False):
     out = {"layer": "geo", "status": "ok", "sources": {}}
     st, b = _get(f"https://ipinfo.io/{ip}/json")
     try:
-        d = json.loads(b); out["sources"]["ipinfo"] = {"country": d.get("country"), "region": d.get("region"), "city": d.get("city"), "org": d.get("org")}
+        d = json.loads(b)
+        out["sources"]["ipinfo"] = {
+            "country": d.get("country") if st == 200 else None,
+            "region": d.get("region"),
+            "city": d.get("city"),
+            "org": d.get("org"),
+        }
     except Exception:
         out["sources"]["ipinfo"] = {"error": b[:120]}
     st, b = _get(f"http://ip-api.com/json/{ip}?fields=status,country,countryCode,regionName,city,isp,org,as,proxy,hosting")
     try:
-        d = json.loads(b); out["sources"]["ip-api"] = {"country": d.get("countryCode"), "region": d.get("regionName"), "city": d.get("city"), "isp": d.get("isp"), "proxy": d.get("proxy"), "hosting": d.get("hosting")}
+        d = json.loads(b)
+        out["sources"]["ip-api"] = {
+            "country": d.get("countryCode") if st == 200 else None,
+            "region": d.get("regionName"),
+            "city": d.get("city"),
+            "isp": d.get("isp"),
+            "proxy": d.get("proxy"),
+            "hosting": d.get("hosting"),
+        }
     except Exception:
         out["sources"]["ip-api"] = {"error": b[:120]}
     st, b = _get(f"https://ipwho.is/{ip}")
     try:
-        d = json.loads(b); out["sources"]["ipwho"] = {"country": d.get("country_code"), "region": d.get("region"), "city": d.get("city"), "connection": (d.get("connection") or {}).get("isp")}
+        d = json.loads(b)
+        out["sources"]["ipwho"] = {
+            "country": d.get("country_code") if st == 200 else None,
+            "region": d.get("region"),
+            "city": d.get("city"),
+            "connection": (d.get("connection") or {}).get("isp"),
+        }
     except Exception:
         out["sources"]["ipwho"] = {"error": b[:120]}
-    countries = [v.get("country") for v in out["sources"].values() if isinstance(v, dict) and v.get("country")]
+    if internetdata:
+        st, b = _get(f"https://api.internetdata.io/{ip}")
+        try:
+            if st != 200:
+                raise ValueError(f"HTTP {st}" if st is not None else "InternetData 请求失败")
+            data = json.loads(b)
+            location = data.get("location") if isinstance(data, dict) else None
+            country = location.get("country") if isinstance(location, dict) else None
+            if not isinstance(country, str) or not re.fullmatch(r"[A-Z]{2}", country):
+                raise ValueError("InternetData 响应缺少有效的国家代码")
+            asn = data.get("asn")
+            out["sources"]["internetdata"] = {
+                "country": country,
+                "asn": asn.get("asn") if isinstance(asn, dict) else None,
+            }
+        except json.JSONDecodeError:
+            out["sources"]["internetdata"] = {"error": "InternetData 响应不是有效的 JSON"}
+        except ValueError as exc:
+            out["sources"]["internetdata"] = {"error": str(exc)}
+    countries = [
+        country for country in (source.get("country") for source in out["sources"].values())
+        if isinstance(country, str) and re.fullmatch(r"[A-Z]{2}", country)
+    ]
     out["countries"] = countries
+    # Consensus describes returned votes. The scorecard also checks coverage.
     out["consensus"] = len(set(countries)) == 1 and len(countries) >= 2
     out["split"] = len(set(countries)) > 1
     return out
@@ -553,6 +597,7 @@ def main(argv=None):
     parser = _JsonArgumentParser(add_help=True)
     parser.add_argument("target")
     parser.add_argument("--proxy")
+    parser.add_argument("--internetdata", action="store_true", help="将被查 IP 发送给额外地理库 InternetData")
     try:
         options = parser.parse_args(argv)
         ip, target_proxy = parse_target(options.target)
@@ -570,7 +615,7 @@ def main(argv=None):
 
     report = {"ip": ip, "has_proxy": bool(proxy), "layers": {}}
     rdap = layer_rdap(ip); report["layers"]["rdap"] = rdap
-    geo = layer_geo(ip); report["layers"]["geo"] = geo
+    geo = layer_geo(ip, internetdata=options.internetdata); report["layers"]["geo"] = geo
     report["layers"]["asn"] = layer_asn(geo, rdap)
     report["layers"]["reputation"] = layer_reputation(ip)
     report["layers"]["dnsbl"] = layer_dnsbl(ip)
