@@ -22,7 +22,7 @@ Escalate before:
 
 Evidence-backed pushback:
 - 用户坚称某 IP 是美国、但 rdap 显示 RIPE 注册 + country 非 US 时,以 whois/geo 字段反驳,不附和主观判断。
-- 单库判 US 不等于合格;四库分歧(split)本身就是"纸面搬家"信号,要指出而非取信最乐观的那一家。
+- 地理库分歧(`geo.split`)是"纸面搬家"信号。报告各库的国家结果和缺失项。
 
 Feedback loop:
 - 换节点/换代理后重跑,用记分卡逐条对比(如西班牙段=退货、纽约段=合格),确认问题项确实消除。
@@ -43,16 +43,19 @@ Feedback loop:
 python3 <script> <IP>                                          # 只查 IP
 python3 <script> socks5://user:pass@host:port                 # 带凭证多跑代理实测层
 python3 <script> <IP> --proxy socks5://user:pass@host:port     # IP 与代理分开给
+python3 <script> <IP> --internetdata                          # 启用第四个地理库
 ```
 
 脚本输出结构化 JSON(9 层),你的工作是**读 JSON 做判定**,不要只转述字段。可选环境变量 `IPQS_KEY`(IPQualityScore 免费 5000/月)、`ABUSEIPDB_KEY`(免费 1000/天)存在时自动多跑两个风控源,没有则该项标 skipped。
+
+默认查询三个地理库。仅在用户明确选择 InternetData 时加 `--internetdata`。该选项将被查 IP（用代理 URL 时为发现的出口 IP）发送到 `api.internetdata.io`。参见 [InternetData 隐私政策](https://internetdata.io/privacy)。
 
 ## 检测层说明
 
 | 层 | 数据源 | 看什么 |
 |---|---|---|
 | rdap | rdap.org → RIR | 注册库(ARIN=北美好 / RIPE=欧洲需警惕)、org、lease_flag、country |
-| geo | ipinfo + ip-api + ipwho + InternetData | 四库判定国家是否一致(consensus)还是分歧(split) |
+| geo | ipinfo + ip-api + ipwho，可选 InternetData | 已返回的国家是否一致(`consensus`)或分歧(`split`)，以及是否缺少结果 |
 | asn | ipinfo org + rdap | ASN 是否真 ISP、org 是否与 ASN 主体一致 |
 | reputation | proxycheck + ipapi.is + VPNDetection (+IPQS +AbuseIPDB) | proxy/vpn/datacenter 标记、risk 分、欺诈分 |
 | dnsbl | Spamhaus/Barracuda/SORBS/SpamCop | 垃圾邮件黑名单(自带 DNS 劫持检测) |
@@ -69,7 +72,7 @@ python3 <script> <IP> --proxy socks5://user:pass@host:port     # IP 与代理分
 **硬标准(4 条,全过才算合格):**
 
 1. **注册库 = ARIN** — `rdap.rir == "ARIN"` 且 `rdap.country == "US"`。RIPE/APNIC + 非美 country = ❌(这是西班牙段的死因)。`lease_flag=true`(mnt 出现 interlir/lease)= ❌ 直接退货。
-2. **四库一致判 US** — `geo.consensus == true` 且国家都是 US。`geo.split == true`(库之间打架)= ⚠️ 强警告,这就是"纸面搬家"信号,分歧本身比任何单库结论更重要。
+2. **所有启用的地理库一致判 US** — ✅ 要求 `geo.consensus == true`、`geo.countries` 全为 `US`，且国家结果数等于 `geo.sources` 条目数（默认 3，启用 InternetData 后为 4）。`geo.split == true` 标 ⚠️ 分歧。任一库缺少有效国家结果时，同时标 ⚠️ 证据不足并注明来源。所有库均返回且一致判为同一个非美国家时标 ❌。
 3. **ASN/org 一致且真 ISP** — 分三种情况:
    - `asn.is_real_isp == true` 且 `asn.org_matches_asn == true` → ✅。
    - `asn.is_real_isp == true` 但 `asn.org_matches_asn == false`(org 是陌生第三方名,如 Treochoy9/AviationAI)→ ⚠️ 租赁段特征,可用但有漂移风险,不是直接挂。
@@ -89,11 +92,12 @@ python3 <script> <IP> --proxy socks5://user:pass@host:port     # IP 与代理分
 - `exit.exit_ip != 服务器IP` → 多跳,记录。
 - `latency.closest` 是欧洲/亚洲但地理库判 US,或反之 → **物理/纸面分裂**,明确指出"物理在 X,纸面在 Y,风控信纸面"。
 
-**总判定三档:**
+**总判定**
 
 - **合格** — 4 条硬标准全 ✅,可放心用于 AI 服务。
 - **租赁段慎用** — 硬标准过但有 ⚠️(org 不匹配 / 无 PTR / BGP 易主),能用但说明风险,建议定期复查。
-- **退货** — 任一 ❌(RIPE 注册 / 非美 country / lease_flag / 四库判非美 / datacenter / abuser / is_real_isp=false 且命中 hosting / 服务区域锁)。给出具体死因和"找代理商换 ARIN 注册 + ipinfo 显示 US 的 IP"话术。
+- **证据不足** — 地理库缺少有效结果或结果分歧，且当前证据没有触发任何 ❌。列出涉及的来源，复查后再判定。
+- **退货** — 任一 ❌(RIPE 注册 / 非美 country / lease_flag / 所有启用的地理库一致判非美 / datacenter / abuser / is_real_isp=false 且命中 hosting / 服务区域锁)。给出具体死因和"找代理商换 ARIN 注册 + ipinfo 显示 US 的 IP"话术。
 
 ## 输出格式
 

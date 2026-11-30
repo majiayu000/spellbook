@@ -454,9 +454,10 @@ class DataLayerTests(unittest.TestCase):
             })),
         ]
         with mock.patch.object(ipcheck, "_get", side_effect=geo_responses):
-            geo = ipcheck.layer_geo("1.1.1.1")
+            geo = ipcheck.layer_geo("1.1.1.1", internetdata=True)
         self.assertTrue(geo["consensus"])
         self.assertFalse(geo["split"])
+        self.assertEqual(geo["countries"], ["US", "US", "US", "US"])
         self.assertEqual(
             geo["sources"]["internetdata"],
             {"country": "US", "asn": 7922},
@@ -477,20 +478,32 @@ class DataLayerTests(unittest.TestCase):
         us_ipwho = json.dumps({"country_code": "US", "region": "VA", "city": "A"})
         internetdata = json.dumps({"location": {"country": "ES"}, "asn": {"asn": 1}})
         with mock.patch.object(
-            ipcheck, "_get",
-            side_effect=[(200, us), (200, us_ipapi), (200, us_ipwho), (200, internetdata)],
-        ):
+            ipcheck, "_get", side_effect=[(200, us), (200, us_ipapi), (200, us_ipwho)],
+        ) as get:
             geo = ipcheck.layer_geo("1.1.1.1")
-        self.assertTrue(geo["split"])
-        self.assertFalse(geo["consensus"])
+        self.assertEqual(get.call_count, 3)
+        self.assertNotIn("internetdata", geo["sources"])
+        self.assertEqual(geo["countries"], ["US", "US", "US"])
 
         with mock.patch.object(
             ipcheck, "_get",
-            side_effect=[(200, us), (200, us_ipapi), (200, us_ipwho), (429, json.dumps({"error": "limit"}))],
+            side_effect=[(200, us), (200, us_ipapi), (200, us_ipwho), (200, internetdata)],
         ):
-            geo = ipcheck.layer_geo("1.1.1.1")
-        self.assertIn("error", geo["sources"]["internetdata"])
-        self.assertTrue(geo["consensus"])
+            geo = ipcheck.layer_geo("1.1.1.1", internetdata=True)
+        self.assertTrue(geo["split"])
+        self.assertFalse(geo["consensus"])
+
+        for unusable in ((429, "{}"), (200, '{"location":{"country":"USA"}}')):
+            with self.subTest(response=unusable), mock.patch.object(
+                ipcheck, "_get",
+                side_effect=[(200, us), (200, us_ipapi), (503, us_ipwho), unusable],
+            ):
+                geo = ipcheck.layer_geo("1.1.1.1", internetdata=True)
+            self.assertIn("error", geo["sources"]["internetdata"])
+            self.assertTrue(geo["consensus"])
+            self.assertFalse(geo["split"])
+            self.assertEqual(geo["countries"], ["US", "US"])
+            self.assertEqual(len(geo["sources"]), 4)
 
     def test_rdap_fallback_and_parse_errors_are_explicit(self):
         payload = {"handle": "NET-2", "country": "US", "links": [{"href": "https://rdap.arin.net"}]}
@@ -628,7 +641,8 @@ class DataLayerTests(unittest.TestCase):
             patcher.start()
         try:
             with redirect_stdout(stdout):
-                code = ipcheck.main(["1.1.1.1"])
+                code = ipcheck.main(["1.1.1.1", "--internetdata"])
+            ipcheck.layer_geo.assert_called_once_with("1.1.1.1", internetdata=True)
         finally:
             for patcher in reversed(patches):
                 patcher.stop()
