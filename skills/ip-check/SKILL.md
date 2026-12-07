@@ -48,7 +48,13 @@ python3 <script> <IP> --internetdata                          # 启用第四个�
 
 脚本输出结构化 JSON(9 层),你的工作是**读 JSON 做判定**,不要只转述字段。可选环境变量 `IPQS_KEY`(IPQualityScore 免费 5000/月)、`ABUSEIPDB_KEY`(免费 1000/天)存在时自动多跑两个风控源,没有则该项标 skipped。
 
-默认查询三个地理库。仅在用户明确选择 InternetData 时加 `--internetdata`。该选项将被查 IP（用代理 URL 时为发现的出口 IP）发送到 `api.internetdata.io`。参见 [InternetData 隐私政策](https://internetdata.io/privacy)。
+### 地理查询的数据来源与使用限制
+
+默认将被查 IP 发给 IPinfo、ip-api.com 和 ipwho.is，交叉核对地理位置。输入代理 URL 时，被查 IP 是检测到的代理出口 IP。
+
+仅在用户明确选择 InternetData 时加 `--internetdata`。此时还会将被查 IP 发给 `api.internetdata.io`。 [InternetData 隐私政策](https://internetdata.io/privacy)
+
+ip-api.com 的免费接口仅限非商用。脚本通过 HTTP 将被查 IP 发给该接口。 [接口文档](https://ip-api.com/docs/api:json) · [使用条款](https://ip-api.com/docs/legal)
 
 ## 检测层说明
 
