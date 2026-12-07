@@ -4,7 +4,9 @@ All notable changes to Spellbook are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/):
 latest changes first, ISO dates, and grouped change types. Numbered releases
-use `MAJOR.MINOR.PATCH` headings. The install path remains the `main` branch.
+use `MAJOR.MINOR.PATCH` headings. Each numbered release is a `vMAJOR.MINOR.PATCH`
+git tag with a GitHub release; `./install.sh --version vX.Y.Z` installs it, and
+the default install path still follows `main`.
 
 
 
@@ -13,9 +15,31 @@ curated for user-facing impact instead of being a raw commit dump.
 
 ## [Unreleased]
 
+Use this section for notable changes after the latest numbered release.
+
+### Added
+
+- Installer `--version` option (or `SPELLBOOK_VERSION`): install a release tag
+  such as `v0.2.0`, or `latest` for the newest release. The default is still
+  `main`; running the installer again moves an existing checkout to the
+  requested tag or back to `main`. The README install commands pin `v0.2.0`.
+- Release workflow: pushing a `vX.Y.Z` tag validates the registry, runs the
+  tests, checks the changelog section and pinned install commands, and
+  publishes a GitHub release with that section followed by GitHub's generated
+  notes. A release that already exists is left as it is.
+
+### Fixed
+
+- `skill-creator`: focuses the newly added eval query, blocks eval exports with
+  conflicting labels, and keeps benchmark assertions aligned with loaded runs.
+- `repo-film`: keeps side lanes when the selected branch is idle and rejects
+  unreadable explicit maps before project setup.
+- `build-product-demo`: includes decimal FPS and duration tolerance endpoints.
+- `threads`: counts truth levels recorded only on the queue gate.
+
 ## [0.2.0] - 2026-12-14
 
-Use this section for notable changes after the latest numbered release.
+Second numbered release, covering everything merged after v0.1.0.
 
 ### Added
 
@@ -27,10 +51,77 @@ Use this section for notable changes after the latest numbered release.
 - `loop-close`: work-loop method that fixes the decision, metric and quit condition before starting and ends every study or feature with adopt / reject / needs-evidence.
 - `code-film`: make story-driven animated short films from code; a single three.js HTML file renders picture and sound from time `t` to MP4, with story and craft guides, reusable characters, and render, stills and check scripts.
 - `ascii-backdrop`: animated ASCII-character backdrop for UI pages; any subject (presets, text, image, video or a custom canvas draw function), printed as brightness, edge or shape-matched glyphs, braille, ordered dither or colour tiles, with cursor glow, a CRT finish, text decode and image-dissolve helpers, from a dependency-free engine, demo page and screenshot check script.
+- `avoidance-coach`: guided self-help conversation for someone stuck in an avoidance loop (low mood, emptiness, stress or loneliness escaped through games or scrolling), with layered questions, tools and a safety reference; not for diagnosis or crisis care.
+- `agent-qa-testing`: validate agent-qa YAML, run a selected regression test, and triage failed or healed runs with memidex evidence.
+- `skill-checkup`: entry point for the standalone skill-checkup tool (pinned to v0.2.1), a read-only check of installed Claude Code and Codex skills for broken links, drifted copies and competing descriptions; split from `skill-usage-stats`.
+- `model-inference-optimize`: one experiment loop for speeding up real model inference (correctness alignment, profiling, memory, backends, kernels, FP8/compile, caching, quality regression and GPU cost), with anonymised cases.
+- `ip-check`: VPNDetection as a reputation source and InternetData as a geo source.
+- Outcome evals under `evals/`: matched outcome checks for five skills,
+  script context on planning and trending tasks, and agent tool choice,
+  error recovery and independent report checks.
 
 ### Changed
 
-<!-- none yet -->
+- The installer checks for Python 3 and PyYAML before cloning or linking
+  anything, and reads runtime compatibility through the validator's own parser.
+- The installer only replaces or removes links it created: it skips skill
+  targets it does not own and keeps user files left next to a managed link.
+- Installable skill count updated from 109 to 121.
+- The public Pages site generates skill totals from the registry, matches the
+  installation guidance, and shows task evidence, review tiers and
+  `frontend-design` provenance in the catalog.
+- `skill-ecosystem-doctor` keeps a skill's declared primary source when
+  cleaning retired or quarantined glob projections.
+- `typescript-project` gained gotchas on verifying behaviour, typecheck,
+  lockfiles and pending LLM checks; `codebase-audit` and `typescript-project`
+  evals now check outcomes.
+- `repo-film` refuses foreign output directories, keeps local dependencies and
+  backs up edited templates; `form-motion` documents which samples carry the
+  verifier hooks.
+- `ip-check` documents where it sends geolocation queries.
+- README explains Claude Code shared skill discovery and links the Keep layer
+  to fibo; `model-inference-optimize` links the now-public peerscope repo.
+- Removed personal traces from specs, comments and test fixtures.
+
+### Fixed
+
+- `motion-stack`: stops the render when ffmpeg cannot encode, skips loudnorm
+  when the sound cannot be measured, keeps the home path out of the manifest,
+  and points the missing-Playwright hint at `kit/`.
+- `repo-film`: reads branches, remotes, tags and HEAD instead of `--all`,
+  keeps the graph growing for linear windows and early forks, and keeps the
+  newest commits across interleaved branches.
+- `hud-interface`: glass panel clicks land on the right rows at
+  devicePixelRatio 2.
+- `sol-luna-router`: keeps definitive failure codes, keeps the timeout ledger
+  for UTF-8 output, and delimits resume positional arguments.
+- `product-manager-toolkit`: the RICE prioritizer rejects non-finite inputs,
+  ambiguous CSV rows and computed scores, compares fractional effort and
+  percentages exactly, ranks before rounding, and keeps multiline names and
+  pipes in one report cell; interview analysis respects smart apostrophes and
+  leaves labeled interviewer turns out of customer findings.
+- `skill-creator`: benchmark aggregation keeps token units, unknown
+  measurements and observed sample sizes; optimization reports render with
+  the holdout disabled; repeated review runs keep case metadata.
+- `review-agent-harness`: rejects backdated ledger updates and keeps zero and
+  false in Markdown reports.
+- `build-product-demo`: tells attached cover art from video tracks, ignores
+  proven AAC decoder padding in silence checks, and keeps events inside the
+  declared playback duration.
+- `skill-usage-stats`: keeps JSONL evidence from ripgrep and honours runtime
+  selection in Markdown sources.
+- `ui-design-system`: keeps tints and shades ordered around brand-500.
+- `github-trending`: parses period counts without treating "week" as a
+  multiplier.
+- Four single-file skills are now visible to the `skills` CLI.
+- Outcome eval harness: keeps recording after a failed collection arm,
+  verifies screenshot bytes before blind review, reads tool traces by physical
+  JSONL records, validates every audit finding line, keeps exact answer bytes
+  and line endings on replay, requires primary evidence before a mirror, and
+  matches each finder repository to its weekly gain.
+- `codebase-audit`: the eval fixture keeps its planted secret literal.
+- README links to the four single-file skills; the public Pages site has
+  complete metadata, a social preview card and discovery links.
 
 ## [0.1.0] - 2026-09-27
 

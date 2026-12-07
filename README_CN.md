@@ -56,14 +56,20 @@ npx skills add majiayu000/spellbook --skill codebase-audit
 Claude Code agents 时，继续使用 `install.sh`。
 
 ```bash
-# 将全部技能和支持的 agents 安装到两个维护中的 runtime
+# 安装 v0.2.0 版本：全部技能和支持的 agents，装到两个 runtime
+curl -fsSL https://raw.githubusercontent.com/majiayu000/spellbook/main/install.sh | bash -s -- --version v0.2.0 --target all
+
+# 或者跟随 main 分支（最新内容，尚未发版）
 curl -fsSL https://raw.githubusercontent.com/majiayu000/spellbook/main/install.sh | bash -s -- --target all
 
 # 或克隆仓库并明确选择技能
 git clone https://github.com/majiayu000/spellbook.git
 cd spellbook
-./install.sh --target all --skills typescript-project,python-project,devops-excellence
+./install.sh --version v0.2.0 --target all --skills typescript-project,python-project,devops-excellence
 ```
+
+`--version` 接受 `v0.2.0` 这样的版本 tag，或 `latest`。不加时安装器跟随
+`main`。已安装的用户换个版本重新运行即可切换。
 
 ### 验证安装
 
@@ -421,9 +427,10 @@ Spellbook 中的每个技能都遵循以下原则：
 
 ## 发布状态
 
-Spellbook 目前处于 pre-1.0 发布准备阶段。首个编号 release tag 为
-[v0.1.0](https://github.com/majiayu000/spellbook/releases/tag/v0.1.0)。
-当前安装路径仍使用仓库 `main` 分支。
+Spellbook 目前处于 pre-1.0 阶段。最新版本为
+[v0.2.0](https://github.com/majiayu000/spellbook/releases/tag/v0.2.0)，
+按上面的命令加 `--version v0.2.0` 安装。不加 `--version` 时安装器跟随仓库
+`main` 分支，两次发版之间它会持续变化。
 发布历史见 [更新日志](./CHANGELOG.md)。
 
 当前限制：

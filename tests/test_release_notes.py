@@ -1,0 +1,125 @@
+import importlib.util
+import io
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SPEC = importlib.util.spec_from_file_location("release_notes", ROOT / "scripts" / "release_notes.py")
+release_notes = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(release_notes)
+
+
+CHANGELOG = """# Changelog
+
+## [Unreleased]
+
+Nothing yet.
+
+## [0.2.0] - 2026-12-07
+
+Second release.
+
+### Added
+
+- New thing.
+
+## [0.1.0] - 2026-09-27
+
+First release.
+"""
+
+
+class ReleaseNotesTests(unittest.TestCase):
+    def make_repo(self, changelog=CHANGELOG, pinned="v0.2.0"):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        (root / "docs").mkdir()
+        (root / "CHANGELOG.md").write_text(changelog, encoding="utf-8")
+        install = (
+            "curl -fsSL https://raw.githubusercontent.com/majiayu000/spellbook/"
+            f"{pinned}/install.sh | bash -s -- --version {pinned} --target all\n"
+        )
+        for name in release_notes.PINNED_DOCS:
+            (root / name).write_text(install, encoding="utf-8")
+        return root
+
+    def run_main(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = release_notes.main(list(argv))
+        return code, out.getvalue(), err.getvalue()
+
+    def test_prints_only_the_requested_section(self):
+        root = self.make_repo()
+
+        code, out, err = self.run_main("v0.2.0", "--root", str(root))
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out, "Second release.\n\n### Added\n\n- New thing.\n")
+
+    def test_last_section_runs_to_end_of_file(self):
+        root = self.make_repo()
+
+        code, out, err = self.run_main("v0.1.0", "--root", str(root))
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out, "First release.\n")
+
+    def test_missing_section_fails(self):
+        root = self.make_repo()
+
+        code, out, err = self.run_main("v0.3.0", "--root", str(root))
+
+        self.assertEqual(code, 1)
+        self.assertEqual(out, "")
+        self.assertIn("no ## [0.3.0] section", err)
+
+    def test_heading_without_date_fails(self):
+        root = self.make_repo(changelog=CHANGELOG.replace("## [0.2.0] - 2026-12-07", "## [0.2.0]"))
+
+        code, _, err = self.run_main("v0.2.0", "--root", str(root))
+
+        self.assertEqual(code, 1)
+        self.assertIn("needs a date", err)
+
+    def test_rejects_non_release_tags(self):
+        root = self.make_repo()
+        for tag in ["0.2.0", "v0.2", "v0.2.0-rc1", "main"]:
+            with self.subTest(tag=tag):
+                code, _, err = self.run_main(tag, "--root", str(root))
+                self.assertEqual(code, 1)
+                self.assertIn("not a release tag", err)
+
+    def test_check_docs_accepts_matching_pins(self):
+        root = self.make_repo()
+
+        code, _, err = self.run_main("v0.2.0", "--check-docs", "--root", str(root))
+
+        self.assertEqual(code, 0, err)
+
+    def test_check_docs_reports_stale_pins(self):
+        root = self.make_repo(pinned="v0.1.0")
+
+        code, out, err = self.run_main("v0.2.0", "--check-docs", "--root", str(root))
+
+        self.assertEqual(code, 1)
+        self.assertEqual(out, "")
+        for name in release_notes.PINNED_DOCS:
+            self.assertIn(f"{name}: pins v0.1.0 instead of v0.2.0", err)
+
+    def test_check_docs_reports_missing_pins(self):
+        root = self.make_repo()
+        (root / "README_CN.md").write_text("no install command here\n", encoding="utf-8")
+
+        code, _, err = self.run_main("v0.2.0", "--check-docs", "--root", str(root))
+
+        self.assertEqual(code, 1)
+        self.assertIn("README_CN.md: no pinned install command for v0.2.0", err)
+
+
+if __name__ == "__main__":
+    unittest.main()
