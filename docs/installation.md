@@ -91,10 +91,10 @@ git clone https://github.com/majiayu000/spellbook.git
 
 ### Skills
 
-For normal installation, prefer
-`npx skills add majiayu000/spellbook --skill <skill-name>`. For an explicit
-repository-local cross-runtime installation, use
-`install.sh --target <target> --skills <skill-name>`.
+For a directory skill, run `npx skills add majiayu000/spellbook --skill <skill-name>`.
+The CLI can miss legacy single-file skills. For either layout, run
+`bash install.sh --target <target> --skills <skill-name>` from a Spellbook checkout
+to install at user scope. Choose `claude`, `codex`, or `all` for the target.
 
 - Directory skills: `skills/<skill-name>/SKILL.md`
 - File skills: `skills/<skill-name>.SKILL.md`

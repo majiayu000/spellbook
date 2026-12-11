@@ -40,8 +40,10 @@ skills:
 npx skills add majiayu000/spellbook --skill frontend-design --skill app-ui-design --skill ui-design-system --skill figma-to-react
 ```
 
-Use `npx skills add majiayu000/spellbook --list` to inspect the catalog before
-installing. See [Pick a Workflow](#pick-a-workflow) for four other focused
+Use `npx skills add majiayu000/spellbook --list` to list the skills the CLI can
+discover. For one skill, copy its command from the
+[skill browser](https://majiayu000.github.io/spellbook/skills.html).
+See [Pick a Workflow](#pick-a-workflow) for four other focused
 starting points.
 
 ### Advanced Cross-Runtime Installer

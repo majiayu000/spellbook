@@ -392,7 +392,10 @@ function openModal(skill) {
   const tags = el('div', 'tags');
   (skill.tags || []).forEach(t => tags.append(makeTagButton(t)));
 
-  const installCmd = `npx skills add majiayu000/spellbook --skill ${skill.name}`;
+  const legacyFile = skill.path.endsWith('.SKILL.md');
+  const installCmd = legacyFile
+    ? `bash install.sh --target claude --skills ${skill.name}`
+    : `npx skills add majiayu000/spellbook --skill ${skill.name}`;
   const cmd = el('div', 'cmd');
   cmd.append(el('code', null, installCmd));
   const copyBtn = el('button', 'btn primary', 'Copy');
@@ -413,7 +416,9 @@ function openModal(skill) {
     el('h2', null, skill.name),
     el('p', 'desc', skill.description),
     tags,
-    el('div', 'cmd-label', 'Install'),
+    el('div', 'cmd-label', legacyFile
+      ? 'From a Spellbook checkout · for Codex use --target codex'
+      : 'Install'),
     cmd,
     actions,
   );

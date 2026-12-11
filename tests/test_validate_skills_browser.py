@@ -101,3 +101,24 @@ def test_browser_page_has_canonical_and_social_metadata():
     preview_url = "https://majiayu000.github.io/spellbook/assets/spellbook-preview.png"
     assert f'<meta property="og:image" content="{preview_url}">' in page
     assert f'<meta name="twitter:image" content="{preview_url}">' in page
+
+
+def test_landing_counts_follow_catalog_size_without_rewriting_other_numbers():
+    page = (ROOT / "docs" / "index.html").read_text(encoding="utf-8")
+    original = len(validate_skills.discover_skills())
+    updated = validate_skills.render_landing_counts(page, original + 1)
+
+    assert f"{original + 1}<!--/skill-count--> cross-runtime skills" in updated
+    assert f"{original + 1}<!--/skill-count--> SKILLS" in updated
+    assert f"{original + 1}<!--/skill-count--></div>" in updated
+    assert validate_skills.render_landing_counts(updated, original) == page
+
+
+def test_landing_count_check_rejects_stale_or_missing_slots(tmp_path, monkeypatch):
+    page = (ROOT / "docs" / "index.html").read_text(encoding="utf-8")
+    landing = tmp_path / "index.html"
+    monkeypatch.setattr(validate_skills, "LANDING_PAGE", landing)
+    landing.write_text(page, encoding="utf-8")
+    assert validate_skills.check_landing_counts(9999)
+    landing.write_text(page.replace("<!--skill-count-->", "", 1), encoding="utf-8")
+    assert "marker" in validate_skills.check_landing_counts(9999)[0]
