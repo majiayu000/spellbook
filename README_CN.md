@@ -26,22 +26,29 @@
 
 ---
 
-> **改名说明：** Spellbook 原名 **Claude Arsenal**。Claude Code 仍是一等支持目标；新名称是为了覆盖 Claude Code、Codex 与跨 Runtime agent skills 的长期路线。详情见[迁移说明](./docs/migration-from-claude-arsenal.md)。
-
----
-
 ## 快速开始
 
-先从一个贴近任务的工作流开始。维护中的 `skills` CLI 会在安装时让你选择
-支持的 coding agents，并且只安装下面四个技能：
+**加一个技能，结果会有什么变化？** [一次 Python 审查对照](./docs/workflow-effects-2026-10-07.md)中，直接给需求找到 8 个预埋问题，耗时 244 秒。加载 `codebase-audit` 找到全部 10 个，耗时 432 秒，包含环境准备。额外发现的是缓存键缺少版本和重试配置缺项。[另一道较小的题目](./evals/outcomes/pilot-2026-12-12.md)中，两种方式打平。
+
+在一份临时项目副本上试用这个 **Experimental** 工作流。安装时按提示选择运行环境。
 
 ```bash
-npx skills add majiayu000/spellbook --skill frontend-design --skill app-ui-design --skill ui-design-system --skill figma-to-react
+npx skills add majiayu000/spellbook --skill codebase-audit
 ```
 
-安装前可运行 `npx skills add majiayu000/spellbook --list` 查看 CLI 能发现的技能。
-如果只需要一个技能，可从[技能浏览器](https://majiayu000.github.io/spellbook/skills.html)复制它的安装命令。
-另外四个起步组合见[选择工作流](#选择工作流)。
+> 用 codebase-audit 审查当前项目。每个问题给出文件、触发条件和验证步骤，未证实的风险单独列出。不要写入或修改文件。
+
+先挑一条发现自行复现，再决定是否采纳。[查看测试项目](./skills/codebase-audit/evals/) · [浏览全部技能](https://majiayu000.github.io/spellbook/skills.html)
+
+| [分层规则](./docs/skill-tiers.md) | 怎么选 |
+|---|---|
+| [Recommended 推荐](https://majiayu000.github.io/spellbook/skills.html?tier=Recommended) | 在特定任务上有重复对照支持的收益。 |
+| [Experimental 试验](https://majiayu000.github.io/spellbook/skills.html?tier=Experimental) | 证据有限或尚未对照的工作流，先小范围试用。 |
+| [Reference 参考](https://majiayu000.github.io/spellbook/skills.html?tier=Reference) | 用来查阅的指南、模式或模板。 |
+
+执行 `npx skills add majiayu000/spellbook --list` 可查看可用技能。另有五组[可选工作流](#选择工作流)。Spellbook 的 [frontend-design](./skills/frontend-design/ORIGIN.md) 改编自 [Anthropic 官方插件](https://claude.com/marketplace/plugins/frontend-design)的早期版本。分层和评测结果仅针对 Spellbook 这一版。
+
+> **改名说明：** Spellbook 原名 **Claude Arsenal**。Claude Code 仍是一等支持目标；新名称是为了覆盖 Claude Code、Codex 与跨 Runtime agent skills 的长期路线。详情见[迁移说明](./docs/migration-from-claude-arsenal.md)。
 
 ### 高级跨 Runtime 安装器
 
@@ -115,7 +122,7 @@ npx skills add majiayu000/spellbook --skill typescript-project
 
 ## 选择工作流
 
-先安装一个贴近当前任务的小组合，跑通后再扩展更多 skills。
+只在需要多个步骤时选择组合。以下是示例，具体分层见[技能目录](./docs/skill-registry.md)。
 
 | 工作流 | 安装命令 | 适合场景 |
 |---|---|---|
@@ -125,10 +132,8 @@ npx skills add majiayu000/spellbook --skill typescript-project
 | 产品与文档 | `npx skills add majiayu000/spellbook --skill product-discovery --skill prd-master --skill technical-spec --skill product-analytics` | 用户发现、PRD、技术方案、指标设计 |
 | Agent 工作流 | `npx skills add majiayu000/spellbook --skill codex-agent --skill multi-ai-research --skill flowguard --skill vibeguard` | 交叉审查、多 AI 调研、上下文交接、防幻觉检查 |
 
-优先体验的高信号单项：`github-trending`、`harmonyos-app`、`app-ui-design`、`product-discovery`、`xiaohongshu`、`codebase-audit`、`server-security`。
-
 可复制的试用 prompt 见 [Showcase](./docs/showcase.md)。
-精选的一方技能可在 [Spellbook Skill Browser](https://majiayu000.github.io/spellbook/skills.html)
+技能分层和评测记录可在 [Spellbook Skill Browser](https://majiayu000.github.io/spellbook/skills.html)
 浏览；更广泛的社区技能可到
 [Claude Skills Registry](https://majiayu000.github.io/claude-skill-registry/) 发现。
 版本历史见 [Changelog](./CHANGELOG.md)。

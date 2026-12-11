@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import sys
 from pathlib import Path
 
@@ -109,8 +110,9 @@ def test_landing_counts_follow_catalog_size_without_rewriting_other_numbers():
     updated = validate_skills.render_landing_counts(page, original + 1)
 
     assert f"{original + 1}<!--/skill-count--> cross-runtime skills" in updated
-    assert f"{original + 1}<!--/skill-count--> SKILLS" in updated
-    assert f"{original + 1}<!--/skill-count--></div>" in updated
+    assert updated.count("<!--skill-count-->") == 1
+    with pytest.raises(ValueError, match="marker"):
+        validate_skills.render_landing_counts(page + page, original)
     assert validate_skills.render_landing_counts(updated, original) == page
 
 
@@ -122,3 +124,56 @@ def test_landing_count_check_rejects_stale_or_missing_slots(tmp_path, monkeypatc
     assert validate_skills.check_landing_counts(9999)
     landing.write_text(page.replace("<!--skill-count-->", "", 1), encoding="utf-8")
     assert "marker" in validate_skills.check_landing_counts(9999)[0]
+
+
+def test_review_tiers_flow_into_docs_without_changing_install_metadata(tmp_path, monkeypatch):
+    catalog = validate_skills
+    entries = [entry("assessed"), entry("guide"), entry("new")]
+    source = tmp_path / "reviews.json"
+    monkeypatch.setattr(catalog, "REVIEWS_FILE", source)
+    report = "evals/outcomes/pilot-2026-12-12.md"
+    source.write_text(json.dumps({
+        "assessed": {"tier": "Recommended", "note": "Use for <examples>", "evidence": [report]},
+        "guide": {"tier": "Reference", "note": "Examples"},
+    }), encoding="utf-8")
+    reviewed = catalog.with_reviews(entries)
+    assert catalog.registry_payload(entries) == catalog.registry_payload(reviewed)
+    block = catalog.render_browser_data_block(reviewed)
+    assert "<examples>" not in block
+    rows = json.loads(block.split("const SKILLS = ")[1].split(";\n")[0])
+    assert [item["review"]["tier"] for item in rows] == ["Recommended", "Reference", "Experimental"]
+    assert rows[0]["review"]["evidence"] == [report]
+    rendered = catalog.render_registry_doc(reviewed)
+    assert "| `assessed` | Recommended |" in rendered
+    assert "| `guide` | Reference |" in rendered
+    assert "| `new` | Experimental |" in rendered
+
+
+@pytest.mark.parametrize("change", [
+    {"tier": "Unverified"},
+    {"tier": "Recommended"},
+    {"tier": "Recommended", "evidence": []},
+    {"note": "   "},
+    {"evidence": "docs/showcase.md"},
+    {"origin": "https://example.org/fake.md"},
+    {"evidence": ["../unsafe.md"]},
+    {"evidence": ["docs/missing-report.md"]},
+    {"evidence": ["docs/../README.md"]},
+    {"extra": "typo"},
+])
+def test_reject_invalid_skill_review(tmp_path, monkeypatch, change):
+    catalog = validate_skills
+    source = tmp_path / "reviews.json"
+    monkeypatch.setattr(catalog, "REVIEWS_FILE", source)
+    review = {"tier": "Experimental", "note": "Review pending", **change}
+    source.write_text(json.dumps({"alpha": review}), encoding="utf-8")
+    with pytest.raises(ValueError):
+        catalog.with_reviews([entry("alpha")])
+
+
+def test_review_cannot_silently_survive_removing_a_skill(tmp_path, monkeypatch):
+    source = tmp_path / "reviews.json"
+    monkeypatch.setattr(validate_skills, "REVIEWS_FILE", source)
+    source.write_text('{"old": {"tier": "Reference", "note": "A guide"}}', encoding="utf-8")
+    with pytest.raises(ValueError, match="old"):
+        validate_skills.with_reviews([entry("other")])

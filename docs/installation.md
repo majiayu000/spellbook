@@ -5,14 +5,13 @@
 - Claude Code CLI and/or Codex installed
 - Git
 
-## Start With One Workflow
+## Try One Skill
 
-Use the maintained `skills` CLI as the default public installation path. It
-discovers the repository skills, lets you select supported coding agents, and
-installs only the named workflow:
+The [first review example](../README.md#quick-start) uses one experimental skill.
+Choose a supported coding agent when prompted.
 
 ```bash
-npx skills add majiayu000/spellbook --skill frontend-design --skill app-ui-design --skill ui-design-system --skill figma-to-react
+npx skills add majiayu000/spellbook --skill codebase-audit
 ```
 
 List the full catalog without installing:

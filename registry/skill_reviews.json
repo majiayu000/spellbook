@@ -1,0 +1,53 @@
+{
+  "api-design": {"tier": "Reference", "note": "REST, GraphQL and gRPC design guidance and templates."},
+  "app-ui-design": {
+    "tier": "Experimental",
+    "note": "All three mobile prototypes passed the browser checks. Native app behavior and visual preference are still unmeasured.",
+    "evidence": ["evals/outcomes/pilot-2026-12-12.md"]
+  },
+  "architecture-foundation": {"tier": "Reference", "note": "Architecture boundaries, dependencies and design decisions."},
+  "auth-security": {"tier": "Reference", "note": "OAuth and JWT implementation guidance and templates."},
+  "codebase-audit": {
+    "tier": "Experimental",
+    "note": "One Python fixture exposed two extra findings with the skill. A smaller reading exercise produced a tie. The tasks used different setups.",
+    "evidence": ["docs/workflow-effects-2026-10-07.md", "evals/outcomes/pilot-2026-12-12.md"]
+  },
+  "comprehensive-testing": {"tier": "Reference", "note": "Test strategy, coverage choices and test pyramid guidance."},
+  "database-patterns": {"tier": "Reference", "note": "PostgreSQL and Redis patterns for data modeling and indexing."},
+  "devops-excellence": {"tier": "Reference", "note": "CI/CD and infrastructure patterns with templates."},
+  "frontend-design": {
+    "tier": "Experimental",
+    "note": "Adapted from an earlier Anthropic version. The request, checklist and Spellbook versions passed the same functional checks. Visual preference remains unmeasured.",
+    "evidence": ["evals/outcomes/pilot-2026-12-12.md"],
+    "origin": "skills/frontend-design/ORIGIN.md"
+  },
+  "github-trending": {
+    "tier": "Experimental",
+    "note": "All three versions handled the missing weekly gain correctly. This was a fixed dataset. The pilot did not run the live scraper.",
+    "evidence": ["evals/outcomes/pilot-2026-12-12.md"]
+  },
+  "golang-web": {"tier": "Reference", "note": "Go web application structure and project templates."},
+  "harmonyos-app": {"tier": "Reference", "note": "ArkTS, ArkUI and Stage model guidance with a project template."},
+  "observability-sre": {"tier": "Reference", "note": "Monitoring and reliability guidance with templates."},
+  "prd-master": {"tier": "Reference", "note": "Product requirements, user stories and acceptance criteria templates."},
+  "product-analytics": {"tier": "Reference", "note": "Measurement planning, analytics and event tracking templates."},
+  "product-discovery": {
+    "tier": "Experimental",
+    "note": "All three versions identified the same first-run problem in five simulated sessions. No real interviews were conducted.",
+    "evidence": ["evals/outcomes/pilot-2026-12-12.md"]
+  },
+  "product-ux-expert": {"tier": "Reference", "note": "Interaction design and UX review guidance."},
+  "python-project": {"tier": "Reference", "note": "Python project architecture and starter templates."},
+  "react-best-practices": {"tier": "Reference", "note": "React and Next.js performance patterns."},
+  "react-hooks-best-practices": {"tier": "Reference", "note": "React hooks, effects and refs."},
+  "rust-best-practices": {"tier": "Reference", "note": "Rust implementation and review guidance."},
+  "rust-project": {"tier": "Reference", "note": "Rust project architecture and starter templates."},
+  "structured-logging-lite": {"tier": "Reference", "note": "Structured logging patterns for application code."},
+  "technical-spec": {"tier": "Reference", "note": "Design document and architecture decision record templates."},
+  "typescript-project": {
+    "tier": "Reference",
+    "note": "TypeScript architecture and project templates. The TODO API example had no baseline comparison.",
+    "evidence": ["docs/workflow-effects-2026-10-07.md"]
+  },
+  "zig-project": {"tier": "Reference", "note": "Zig project structure and starter templates."}
+}
