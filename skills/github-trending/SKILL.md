@@ -48,7 +48,7 @@ description: GitHub Trending 探索与分析。用于发现热门开源项目、
 
 2. **筛 TOP N + 过滤 hype**
    - 默认 5-8 个
-   - 优先选 **stars_today 有真实增量 + forks 跟上 + 不是纯 awesome-list** 的
+   - 按 `meta.since` 区分日、周、月榜，优先看 `period_stars` 的增量和 Fork 情况。增量为 `null` 时标为未知，不能写成零。
    - 参考 `reference/extended.md` 中的「Hype 红旗」快速排除
 
 3. **必要时轻度 enrich**
