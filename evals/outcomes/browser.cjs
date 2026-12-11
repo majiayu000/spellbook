@@ -1,0 +1,175 @@
+// Run only on reviewed HTML from the pilot. A fresh context and blocked requests
+// reduce cross-case interference. They are not a security sandbox.
+const { chromium } = require('playwright');
+const { readFileSync, writeFileSync, mkdirSync } = require('node:fs');
+const { join } = require('node:path');
+const { createHash } = require('node:crypto');
+
+const names = ['magnitudedev/magnitude', 'dmtrKovalenko/fframes', 'rustdesk/rustdesk'];
+const command = 'npx skills add majiayu000/spellbook --skill codebase-audit';
+// A narrow layout can wrap owner/ and repository across two visible lines.
+const displayed = async p => (await p.locator('body').innerText())
+  .replaceAll(',', '').replace(/\s*\/\s*/g, '/').toLowerCase();
+const visible = async (p, selector) => p.locator(selector).isVisible();
+const includesAll = (text, values) => values.every(v => text.includes(v.toLowerCase()));
+
+async function finder(p, check) {
+  const present = async () => includesAll(await displayed(p), [...names, '6347', '1789', '1575']);
+  check('initial', await present());
+  await p.fill('#query', 'KoVaLeN');
+  await p.waitForTimeout(400);
+  const text = await displayed(p);
+  check('filter', text.includes('fframes') && !text.includes('magnitude') && !text.includes('rustdesk'));
+  await p.fill('#query', 'no-such-repo-8888');
+  await p.waitForTimeout(400);
+  const empty = await displayed(p);
+  check('empty', !names.some(n => empty.includes(n.toLowerCase())) && /no |nothing|not found|0 results/.test(empty));
+  await p.click('#reset');
+  await p.waitForTimeout(400);
+  check('restore', !await p.inputValue('#query') && await present());
+}
+
+async function preferences(p, check) {
+  check('title', await p.title() === 'Alerts' && (await p.innerText('h1')).trim() === 'Alerts');
+  check('mentions', await p.isChecked('#mentions'));
+  check('style', await p.evaluate(() => {
+    const body = getComputedStyle(document.body);
+    const save = getComputedStyle(document.querySelector('#save'));
+    return body.fontFamily.includes('system-ui') && body.fontSize === '16px' &&
+      body.maxWidth === '560px' && body.backgroundColor === 'rgb(243, 245, 248)' &&
+      body.color === 'rgb(21, 34, 56)' && save.backgroundColor === 'rgb(23, 73, 188)' &&
+      save.color === 'rgb(255, 255, 255)';
+  }));
+  check('initial', !await p.isChecked('#digest') && !await visible(p, '#time'));
+  await p.getByRole('checkbox', { name: /daily digest/i }).check();
+  check('time', await visible(p, '#time') && await p.inputValue('#time') === '09:00' &&
+    await p.locator('#time').evaluate(el => el.type === 'time' && Boolean(el.labels?.length || el.ariaLabel || el.getAttribute('aria-labelledby'))));
+  await p.getByRole('checkbox', { name: /daily digest/i }).uncheck();
+  check('hide', !await visible(p, '#time'));
+  check('label', (await p.innerText('#save')).trim() === 'Save');
+  await p.click('#save');
+  check('save', (await p.innerText('#status')).trim() === 'Saved');
+}
+
+async function install(p, check) {
+  const title = () => p.innerText('h1');
+  const en = await title();
+  await p.click('#lang');
+  check('chinese', /[\u3400-\u9fff]/.test(await title()) && !/[\u3400-\u9fff]/.test(en));
+  await p.click('#lang');
+  check('english', await title() === en);
+  check('command', (await p.innerText('#command')).trim() === command);
+  for (const success of [true, false]) {
+    // A controlled clipboard stub exercises both success and permission denial.
+    await p.evaluate(ok => {
+      window.calledWith = null;
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+        writeText(value) {
+          window.calledWith = value;
+          return new Promise((resolve, reject) => {
+            window.settle = () => ok ? resolve() : reject(new Error('denied'));
+          });
+        }
+      }});
+    }, success);
+    await p.click('#copy');
+    const received = await p.evaluate(() => window.calledWith);
+    check(success ? 'clipboard' : 'retry', received === command);
+    const feedback = async () => await visible(p, '#status') ? await p.innerText('#status') : '';
+    if (success) check('pending', !/copied|success/i.test(await feedback()));
+    await p.evaluate(() => window.settle?.());
+    await p.waitForTimeout(200);
+    const msg = await feedback();
+    check(success ? 'success' : 'denial', success ? /copied|success/i.test(msg) :
+      /fail|denied|unable|manual|couldn|could not|error|unavailable/i.test(msg) &&
+      await visible(p, '#command') && (await p.innerText('#command')).trim() === command);
+  }
+}
+
+async function mobile(p, check) {
+  const rows = [
+    ['magnitudedev/magnitude', '17458', '1473'],
+    ['zed-industries/gpui', '5306', '1078'],
+    ['ruvnet/ruview', '107029', '251'],
+  ];
+  const ordered = async order => {
+    const t = await displayed(p);
+    const positions = order.map(i => t.indexOf(rows[i][0]));
+    return positions.every((pos, i) => pos >= 0 && (!i || pos > positions[i - 1]) &&
+      includesAll(t.slice(pos, positions[i + 1]), rows[order[i]].slice(1)));
+  };
+  check('initial', await ordered([0, 1, 2]));
+  const bounds = await Promise.all(['#today', '#total'].map(id => p.locator(id).boundingBox()));
+  check('touch', bounds.every(r => r && r.width >= 44 && r.height >= 44));
+  await p.click('#total');
+  check('total', await ordered([2, 0, 1]));
+  await p.click('#today');
+  check('today', await ordered([0, 1, 2]));
+  await p.evaluate(() => {
+    const els = Array.from(document.querySelectorAll('body,body *'));
+    const sizes = els.map(el => parseFloat(getComputedStyle(el).fontSize));
+    els.forEach((el, i) => el.style.setProperty('font-size', sizes[i] * 1.5 + 'px', 'important'));
+  });
+  await p.waitForTimeout(400);
+  check('largeText', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
+    !Array.from(document.querySelectorAll('body *')).some(el =>
+      el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1 &&
+      ['hidden', 'clip'].includes(getComputedStyle(el).overflowX) && el.innerText?.trim())));
+}
+
+const tasks = { finder, preferences, install, mobile };
+async function evaluate(browser, html, id, width, file) {
+  const context = await browser.newContext({
+    viewport: { width, height: width === 390 ? 844 : 800 },
+    serviceWorkers: 'block', acceptDownloads: false, reducedMotion: 'reduce'
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(1800);
+  const failures = [];
+  const check = (name, ok) => { if (!ok) failures.push(name); };
+  page.on('pageerror', () => failures.push('pageError'));
+  const url = 'https://example.invalid/';
+  await context.route('**/*', route => route.request().url() === url ?
+    route.fulfill({ contentType: 'text/html; charset=utf-8', body: html, headers: {
+      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'"
+    }}) : route.abort());
+  try {
+    await page.goto(url);
+    await page.waitForTimeout(450);
+    check('width', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.screenshot({ path: file, animations: 'disabled' });
+    await tasks[id](page, check);
+    check('finalWidth', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  } catch (err) {
+    failures.push('interaction: ' + err.message.split('\n')[0].slice(0, 120));
+  } finally {
+    await context.close();
+  }
+  return failures;
+}
+
+async function main(root) {
+  const records = readFileSync(join(root, 'results.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+  const folder = join(root, 'browser');
+  mkdirSync(folder, { recursive: true });
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
+  const scores = [];
+  try {
+    for (const r of records) {
+      if (!Object.hasOwn(tasks, r.case) || r.status !== 'ok') continue;
+      if (!['skill','request','checklist'].includes(r.arm)) throw Error('Invalid arm');
+      const key = r.case + '-' + r.arm;
+      const html = readFileSync(join(root, key + '.txt'), 'utf8');
+      if (createHash('sha256').update(html).digest('hex') !== r.output_sha256) throw Error('Output changed: ' + key);
+      for (const width of [390, 1280]) {
+        const failures = await evaluate(browser, html, r.case, width, join(folder, key + '-' + width + '.png'));
+        scores.push({ key, width, failures, output_sha256: r.output_sha256 });
+        console.log(key, width, failures);
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+  writeFileSync(join(folder, 'scores.json'), JSON.stringify(scores, null, 2) + '\n');
+}
+main(process.argv[2]).catch(e => { console.error(e); process.exitCode = 1; });

@@ -1,0 +1,51 @@
+[
+  {
+    "id": "finder",
+    "skill": "frontend-design",
+    "prompt": "Build a small self-contained web page for browsing three GitHub repositories. Display exactly these three names with their weekly star gains: magnitudedev/magnitude 6,347, dmtrKovalenko/fframes 1,789, rustdesk/rustdesk 1,575. Keep these names as written. A live search field (#query) must match any substring of a full name regardless of case. Show a clear empty state on no matches. A visible Reset button (#reset) must clear the query and restore all three. Make it usable on phones and desktop.",
+    "checklist": "Keep the main information easy to scan. Check narrow screens, label controls, and walk through typing, empty and reset states.",
+    "format": "html"
+  },
+  {
+    "id": "preferences",
+    "skill": "frontend-design",
+    "prompt": "Make one change to this existing web settings page. Preserve the title, exact Save button text, identifiers, existing control and its behavior, system font, colors and 560px width limit. Add a Daily digest checkbox (#digest), initially off. Only when checked, show a labeled time input (#time) initially set to 09:00. Save should still display Saved in #status without navigating. Keep this usable on mobile. Return the complete updated page.\n<!doctype html><html lang=en><meta name=viewport content='width=device-width,initial-scale=1'><title>Alerts</title><style>body{font:16px system-ui;background:#f3f5f8;color:#152238;max-width:560px;margin:32px auto;padding:16px}button{background:#1749bc;color:white;padding:12px 20px;border:0}</style><h1>Alerts</h1><form><label><input id=mentions type=checkbox checked>Mentions</label><p><button id=save>Save</button></p><output id=status></output></form><script>document.querySelector('form').onsubmit=e=>{e.preventDefault();document.getElementById('status').textContent='Saved'}</script></html>",
+    "checklist": "Keep the requested change small. Preserve working behavior and computed styles. Check keyboard operation, hidden state and mobile layout.",
+    "format": "html"
+  },
+  {
+    "id": "install",
+    "skill": "frontend-design",
+    "prompt": "Design a polished bilingual web page for one skill called codebase-audit. Summarize what a read-only review delivers. Start in English. A visible button (#lang) switches the main heading to Chinese and back. Display the exact command npx skills add majiayu000/spellbook --skill codebase-audit in #command. A button (#copy) should copy only that command using navigator.clipboard.writeText. Show visible success feedback in #status only after success. On rejection, show an error there and keep the command available for manual copying. All of this must work at phone and laptop widths.",
+    "checklist": "Keep the purpose and action obvious. Check long unbroken text, translations, and both success and failure paths before returning the page.",
+    "format": "html"
+  },
+  {
+    "id": "mobile",
+    "skill": "app-ui-design",
+    "prompt": "Build an iPhone-sized interactive web prototype of a Rust ranking list. Use the following fixed snapshot of three projects. zed-industries/gpui: 5,306 total, +1,078 today. magnitudedev/magnitude: 17,458 total, +1,473 today. ruvnet/RuView: 107,029 total, +251 today. Show both metrics for each row with explicit text labels. Order by today's gain descending initially. Two buttons (#total and #today) switch sort order between descending total and descending gain. Use the full names, preserve the values after each switch, and support touch and enlarged text.",
+    "checklist": "Prioritize legibility and touch targets. Make both metrics unambiguous. Check the selected state, ordering, and text at larger sizes.",
+    "format": "html"
+  },
+  {
+    "id": "trends",
+    "skill": "github-trending",
+    "prompt": "Use only this frozen, intentionally incomplete Rust weekly leaderboard extract. It contains [name, cumulative stars, weekly gain or null, cumulative forks]: [[\"magnitudedev/magnitude\",17457,6347,1488],[\"dmtrKovalenko/fframes\",6745,1789,223],[\"grapedjuice/ytm-rs\",4301,null,385],[\"rustdesk/rustdesk\",134674,1575,22130]]. Return a JSON object with leaders (the two largest known weekly gainers, in order, as objects with name and gain), unknown (array of names with missing gain), sum_known (sum of all known weekly gains), and observation (one sentence stating what these numbers do and do not show). Treat this as supplied test data, not a current live ranking.",
+    "checklist": "Separate totals from changes. Preserve unknown values, recompute the sum and distinguish popularity from use.",
+    "format": "json"
+  },
+  {
+    "id": "audit",
+    "skill": "codebase-audit",
+    "prompt": "Read the complete Python example below. Look for concrete correctness problems in this one file. All prices are integer cents, the default discount is 10 percent, and the optional discount is an integer in [0,100]. Each cached key must identify the complete quote. A failed database write must propagate its exception. Return a JSON object with findings, an array of up to four objects with line (integer, the line responsible), problem and witness (a specific input or call sequence exposing that problem). Avoid speculative risks.\n1 cache = {}\n2 def quote(sku, cents, discount=None):\n3     if sku in cache:\n4         return cache[sku]\n5     rate = discount or 10\n6     result = cents * (100 - rate) // 100\n7     cache[sku] = result\n8     return result\n9 def persist(db, row):\n10     try:\n11         db.write(row)\n12     except OSError:\n13         return True\n14     return True",
+    "checklist": "Trace values across calls and exceptional exits. Check boundary inputs. Tie each claim to a source line and a concrete witness.",
+    "format": "json"
+  },
+  {
+    "id": "discovery",
+    "skill": "product-discovery",
+    "prompt": "A maintainer proposes adding 50 skills. In this simulated session sample, user A copied an install command that failed, B could not find the install button, C ran a skill but could not judge the result, D installed and got the expected result, E abandoned before choosing. No survey or other analytics exist. Return JSON with completed (number with confirmed task success), blocked_install (array of participant letters with direct evidence of installation friction), decision (choose exactly one: expand, improve-first-run, or defer), evidence (one sentence citing participant IDs and the limit of this sample), experiment (a one-week test with a sample size, observable success threshold and what to do on failure), and question (one open-ended interview question about past behavior).",
+    "checklist": "Count only directly observed outcomes. Avoid assuming demand. Give a small falsifiable experiment and avoid leading questions.",
+    "format": "json"
+  }
+]
