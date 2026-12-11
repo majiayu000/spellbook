@@ -7,7 +7,7 @@ import argparse
 import json
 import re
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from skill_artifact_checks import (
@@ -26,6 +26,7 @@ SKILLS_DIR = ROOT / "skills"
 REGISTRY_JSON = ROOT / "registry" / "skills.json"
 REGISTRY_DOC = ROOT / "docs" / "skill-registry.md"
 TAGS_JSON = ROOT / "registry" / "tags.json"
+REVIEWS_FILE = ROOT / "registry" / "skill_reviews.json"
 TAG_OVERRIDES_FILE = ROOT / "registry" / "tag_overrides.yml"
 LANDING_PAGE = ROOT / "docs" / "index.html"
 SKILL_BROWSER = ROOT / "docs" / "skills.html"
@@ -311,6 +312,38 @@ class SkillEntry:
     path: str
     format: str
     frontmatter: dict[str, object]
+    review: dict[str, object] | None = None
+
+
+def with_reviews(entries: list[SkillEntry]) -> list[SkillEntry]:
+    """Attach editorial reviews to public docs, leaving installer metadata unchanged."""
+    reviews = json.loads(REVIEWS_FILE.read_text(encoding="utf-8"))
+    if not isinstance(reviews, dict):
+        raise ValueError("skill_reviews.json must map skill names to reviews")
+    unknown = reviews.keys() - {entry.install_name for entry in entries}
+    if unknown:
+        raise ValueError(f"Reviews for unknown skills: {sorted(unknown)}")
+    for name, review in reviews.items():
+        if not isinstance(review, dict) or review.keys() - {"tier", "note", "evidence", "origin"}:
+            raise ValueError(f"{name}: invalid skill review")
+        if review.get("tier") not in ("Recommended", "Experimental", "Reference"):
+            raise ValueError(f"{name}: invalid review tier")
+        if not isinstance(review.get("note"), str) or not review["note"].strip():
+            raise ValueError(f"{name}: a review note is required")
+        sources = review.get("evidence", [])
+        if not isinstance(sources, list):
+            raise ValueError(f"{name}: evidence must be a list")
+        paths = sources + ([review["origin"]] if "origin" in review else [])
+        for path in paths:
+            if not isinstance(path, str) or not re.fullmatch(r"[A-Za-z0-9_./-]+[.]md", path):
+                raise ValueError(f"{name}: invalid evidence path")
+            source = safe_output_path(ROOT, path, kind="evidence")
+            if (not source.is_file() or not source.resolve().is_relative_to(ROOT.resolve())
+                    or source.relative_to(ROOT.resolve()).as_posix() != path):
+                raise ValueError(f"{name}: missing or unsafe evidence {path}")
+        if review["tier"] == "Recommended" and not sources:
+            raise ValueError(f"{name}: recommendations need a linked evidence report")
+    return [replace(entry, review=reviews.get(entry.install_name)) for entry in entries]
 
 
 def error(message: str) -> str:
@@ -501,6 +534,7 @@ def render_registry_json(entries: list[SkillEntry]) -> str:
 
 def render_browser_data_block(entries: list[SkillEntry]) -> str:
     """Render the registry fields consumed by the static skill browser."""
+    reviews = {entry.install_name: entry.review for entry in entries}
     browser_records = [
         {
             "name": item["name"],
@@ -509,6 +543,7 @@ def render_browser_data_block(entries: list[SkillEntry]) -> str:
             "tags": item["tags"],
             "language": item["language"],
             "path": item["path"],
+            "review": reviews[item["name"]] or {"tier": "Experimental"},
         }
         for item in registry_payload(entries)
     ]
@@ -547,6 +582,7 @@ def escape_table_cell(value: object) -> str:
 
 def render_registry_doc(entries: list[SkillEntry]) -> str:
     payload = registry_payload(entries)
+    tiers = {e.install_name: (e.review or {}).get("tier", "Experimental") for e in entries}
     lines = [
         "# Skill Registry",
         "",
@@ -554,8 +590,10 @@ def render_registry_doc(entries: list[SkillEntry]) -> str:
         "",
         f"Total installable skills: {len(payload)}",
         "",
-        "| Name | Category | Format | Lang | Runtime | Tags | Path | Description |",
-        "|---|---|---|---|---|---|---|---|",
+        "See [tier criteria](skill-tiers.md) and the [skill browser](https://majiayu000.github.io/spellbook/skills.html) for review notes.",
+        "",
+        "| Name | Category | Format | Lang | Runtime | Tags | Path | Description | Tier |",
+        "|---|---|---|---|---|---|---|---|---|",
     ]
     for item in payload:
         path = escape_table_cell(item["path"])
@@ -573,6 +611,7 @@ def render_registry_doc(entries: list[SkillEntry]) -> str:
                     escape_table_cell(tags),
                     f"[{path}](../{path})",
                     escape_table_cell(item["description"]),
+                    escape_table_cell(tiers[item["name"]]),
                 ]
             )
             + " |"
@@ -609,13 +648,13 @@ def check_browser_file(entries: list[SkillEntry]) -> list[str]:
 
 
 def render_landing_counts(document: str, skill_count: int) -> str:
-    """Update only the hero, orbit and statistics counts in the static page."""
+    """Update the one catalog total in the static hero."""
     start, end = "<!--skill-count-->", "<!--/skill-count-->"
     rendered, slots = re.subn(
         rf"{start}[0-9]+{end}", f"{start}{skill_count}{end}", document
     )
-    if slots != 3 or document.count(start) != slots or document.count(end) != slots:
-        raise ValueError("docs/index.html requires three paired skill-count markers")
+    if slots != 1 or document.count(start) != slots or document.count(end) != slots:
+        raise ValueError("docs/index.html requires one pair of skill-count markers")
     return rendered
 
 
@@ -753,6 +792,11 @@ def main() -> int:
 
     entries = discover_skills()
     messages = validate_entries(entries)
+    try:
+        entries = with_reviews(entries)
+    except (OSError, ValueError) as exc:
+        print(error(str(exc)))
+        return 1
 
     validation_errors = [message for message in messages if message.startswith("ERROR:")]
 

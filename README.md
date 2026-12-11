@@ -26,25 +26,29 @@
 
 ---
 
-> **Rename notice:** Spellbook was formerly **Claude Arsenal**. Claude Code remains a first-class target; the new name reflects the broader roadmap for Claude Code, Codex, and cross-runtime agent skills. See the [migration note](./docs/migration-from-claude-arsenal.md) for details.
-
----
-
 ## Quick Start
 
-Start with one job-shaped workflow. The maintained `skills` CLI lets you choose
-the supported coding agents during installation and installs only these four
-skills:
+**What changes with a skill?** In [one Python audit](./docs/workflow-effects-2026-10-07.md), the request alone found 8 of 10 planted issues in 244 seconds. With `codebase-audit`, the run found 10 in 432 seconds, including setup. It caught a stale cache key and a missing retry setting. A [smaller comparison](./evals/outcomes/pilot-2026-12-12.md) ended in a tie.
+
+Try this **Experimental** workflow on a disposable checkout. Choose your coding agent when prompted.
 
 ```bash
-npx skills add majiayu000/spellbook --skill frontend-design --skill app-ui-design --skill ui-design-system --skill figma-to-react
+npx skills add majiayu000/spellbook --skill codebase-audit
 ```
 
-Use `npx skills add majiayu000/spellbook --list` to list the skills the CLI can
-discover. For one skill, copy its command from the
-[skill browser](https://majiayu000.github.io/spellbook/skills.html).
-See [Pick a Workflow](#pick-a-workflow) for four other focused
-starting points.
+> Review this project with codebase-audit. Give the file, trigger and verification steps for each issue. Separate unconfirmed risks. Do not write or edit files.
+
+Reproduce one finding before accepting it. [Try the fixture](./skills/codebase-audit/evals/) or [browse individual skills](https://majiayu000.github.io/spellbook/skills.html).
+
+| [Tier](./docs/skill-tiers.md) | What it means |
+|---|---|
+| [Recommended](https://majiayu000.github.io/spellbook/skills.html?tier=Recommended) | Repeated comparisons show a benefit on a specific task. |
+| [Experimental](https://majiayu000.github.io/spellbook/skills.html?tier=Experimental) | Try a workflow and verify the result. Evidence is limited or absent. |
+| [Reference](https://majiayu000.github.io/spellbook/skills.html?tier=Reference) | Consult a guide, pattern or template. |
+
+List available skills with `npx skills add majiayu000/spellbook --list`. The five [workflow bundles](#pick-a-workflow) are optional. Spellbook's [frontend-design](./skills/frontend-design/ORIGIN.md) adapts an earlier [Anthropic plugin](https://claude.com/marketplace/plugins/frontend-design). The tier and pilot apply to the Spellbook copy.
+
+> **Rename notice:** Spellbook was formerly **Claude Arsenal**. Claude Code remains a first-class target; the new name reflects the broader roadmap for Claude Code, Codex, and cross-runtime agent skills. See the [migration note](./docs/migration-from-claude-arsenal.md) for details.
 
 ### Advanced Cross-Runtime Installer
 
@@ -118,7 +122,7 @@ The installer creates entries in `~/.claude/skills` and `~/.agents/skills` point
 
 ## Pick a Workflow
 
-Start with a small bundle that matches the job, then add more skills when the workflow sticks.
+Choose a bundle only when you need its combined steps. These are examples, not recommendations.
 
 | Workflow | Install | Good for |
 |---|---|---|
@@ -128,11 +132,9 @@ Start with a small bundle that matches the job, then add more skills when the wo
 | Product and docs | `npx skills add majiayu000/spellbook --skill product-discovery --skill prd-master --skill technical-spec --skill product-analytics` | Discovery, PRDs, technical specs, metrics plans |
 | Agent workflows | `npx skills add majiayu000/spellbook --skill codex-agent --skill multi-ai-research --skill flowguard --skill vibeguard` | Cross-review, multi-AI research, context handoff, anti-hallucination checks |
 
-High-signal individual skills to try first: `github-trending`, `harmonyos-app`, `app-ui-design`, `product-discovery`, `xiaohongshu`, `codebase-audit`, and `server-security`.
-
 See [Showcase](./docs/showcase.md) for copy-paste prompts and expected outputs.
 Use the [Spellbook Skill Browser](https://majiayu000.github.io/spellbook/skills.html)
-for curated first-party skills, or the
+for the reviewed catalog, or the
 [Claude Skills Registry](https://majiayu000.github.io/claude-skill-registry/)
 for broader community discovery.
 Release history lives in [Changelog](./CHANGELOG.md).

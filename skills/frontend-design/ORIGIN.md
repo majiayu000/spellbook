@@ -1,0 +1,10 @@
+# Frontend Design in Spellbook
+
+This is a Spellbook adaptation of Anthropic's frontend-design skill. For Anthropic's current Claude Code plugin, see the [official listing](https://claude.com/marketplace/plugins/frontend-design).
+
+- The [first Spellbook copy](https://github.com/majiayu000/spellbook/blob/4b31034c6510b32a46865cb6a76d73ff23c13631/skills/frontend-design/SKILL.md) and the [November 2025 plugin file](https://github.com/anthropics/claude-plugins-official/blob/4ca561fb8532594e7a5faef945e85096fcec0616/plugins/frontend-design/skills/frontend-design/SKILL.md) share Git blob `600b6db41fac7e2081c7528ec6982960892c819d`.
+- The [Anthropic skills copy](https://github.com/anthropics/skills/blob/ef740771ac901e03fbca3ce4e1c453a96010f30a/skills/frontend-design/SKILL.md) has the same content with one extra trailing newline. The adjacent [license text](https://github.com/anthropics/skills/blob/ef740771ac901e03fbca3ce4e1c453a96010f30a/skills/frontend-design/LICENSE.txt) is included here as [LICENSE.txt](LICENSE.txt).
+- Spellbook subsequently narrowed activation to web UI work and added trigger examples and runtime verification guidance. See the [Spellbook changes](https://github.com/majiayu000/spellbook/compare/4b31034c6510b32a46865cb6a76d73ff23c13631...4eae076828d3efc6c68f33662671d5ec9716684f).
+- The [December 2026 pilot](https://github.com/majiayu000/spellbook/blob/ba2f3507d2b1e93e193bb9f13ac766d28ea4c201/evals/outcomes/pilot-2026-12-12.md) tested [Spellbook's text](https://github.com/majiayu000/spellbook/blob/4eae076828d3efc6c68f33662671d5ec9716684f/skills/frontend-design/SKILL.md). Its SHA-256 is `a2ceee441d586bc2fd4a4c329b12b8ac90927151c8f46e62d74d8bea129c49b7`. The [official marketplace revision checked on December 12](https://github.com/anthropics/claude-plugins-official/blob/990bd4af99f186b4ebec2e9c5c0c1558d0ce47b4/plugins/frontend-design/skills/frontend-design/SKILL.md) has SHA-256 `d91970639e9f5c37682ac7ab60094d35f1c7c1f38d731bd56396563aee10c1d3`.
+
+The Experimental label applies to the Spellbook copy only. Anthropic does not assign Spellbook's tiers.
