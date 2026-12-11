@@ -243,8 +243,8 @@
   {
     "name": "brainstorming",
     "category": "AI & Agent Workflow",
-    "format": "file",
-    "path": "skills/brainstorming.SKILL.md",
+    "format": "directory",
+    "path": "skills/brainstorming/SKILL.md",
     "description": "Collaborative design refinement through Socratic dialogue. Use when exploring ideas, designing features, or planning architecture. Not for mechanical implementation tasks.",
     "language": "en",
     "compatibility": {
@@ -1308,8 +1308,8 @@
   {
     "name": "push-all",
     "category": "Delivery Workflow",
-    "format": "file",
-    "path": "skills/push-all.SKILL.md",
+    "format": "directory",
+    "path": "skills/push-all/SKILL.md",
     "description": "Use when the user explicitly asks to stage all current changes, create a commit, and push to the remote after safety checks.",
     "language": "en",
     "compatibility": {
@@ -1771,8 +1771,8 @@
   {
     "name": "test-driven-development",
     "category": "Delivery Workflow",
-    "format": "file",
-    "path": "skills/test-driven-development.SKILL.md",
+    "format": "directory",
+    "path": "skills/test-driven-development/SKILL.md",
     "description": "Enforces TDD discipline with RED-GREEN-REFACTOR cycle. Use when writing new features, fixing bugs, or refactoring code. Ensures tests genuinely verify behavior.",
     "language": "en",
     "compatibility": {
@@ -1962,8 +1962,8 @@
   {
     "name": "weekly",
     "category": "Content & Research",
-    "format": "file",
-    "path": "skills/weekly.SKILL.md",
+    "format": "directory",
+    "path": "skills/weekly/SKILL.md",
     "description": "当用户要求生成 om-generator 指定日期范围周报时使用；整合 Git 提交、Claude Code 会话、Codex 会话和可选本机记忆记录。",
     "language": "zh",
     "compatibility": {
