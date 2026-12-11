@@ -86,6 +86,33 @@ async function install(p, check) {
   }
 }
 
+// Runs inside the page. Visually hidden, clipped live regions deliberately
+// contain more text than fits in their one-pixel box.
+function visibleTextFits() {
+  if (document.documentElement.scrollWidth > innerWidth) return false;
+  return !Array.from(document.querySelectorAll('body *')).some(el => {
+    if (!el.clientWidth || el.scrollWidth <= el.clientWidth + 1 || !el.innerText?.trim()) return false;
+    const style = getComputedStyle(el);
+    const visuallyHidden = el.clientWidth <= 1 && el.clientHeight <= 1 &&
+      style.position === 'absolute' && style.clipPath === 'inset(50%)';
+    return !visuallyHidden && ['hidden', 'clip'].includes(style.overflowX);
+  });
+}
+
+async function verifyClipCheck(browser) {
+  const page = await browser.newPage();
+  try {
+    await page.setContent(`
+      <div style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">Sorted</div>
+      <div id="name" style="overflow:hidden">repository-name</div>`);
+    if (!await page.evaluate(visibleTextFits)) throw Error('False positive for hidden text');
+    await page.locator('#name').evaluate(el => { el.style.width = '18px'; });
+    if (await page.evaluate(visibleTextFits)) throw Error('Clipped name was missed');
+  } finally {
+    await page.close();
+  }
+}
+
 async function mobile(p, check) {
   const rows = [
     ['magnitudedev/magnitude', '17458', '1473'],
@@ -111,10 +138,7 @@ async function mobile(p, check) {
     els.forEach((el, i) => el.style.setProperty('font-size', sizes[i] * 1.5 + 'px', 'important'));
   });
   await p.waitForTimeout(400);
-  check('largeText', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
-    !Array.from(document.querySelectorAll('body *')).some(el =>
-      el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1 &&
-      ['hidden', 'clip'].includes(getComputedStyle(el).overflowX) && el.innerText?.trim())));
+  check('largeText', await p.evaluate(visibleTextFits));
 }
 
 const tasks = { finder, preferences, install, mobile };
@@ -155,6 +179,7 @@ async function main(root) {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
   const scores = [];
   try {
+    await verifyClipCheck(browser);
     for (const r of records) {
       if (!Object.hasOwn(tasks, r.case) || r.status !== 'ok') continue;
       if (!['skill','request','checklist'].includes(r.arm)) throw Error('Invalid arm');

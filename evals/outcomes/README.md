@@ -2,6 +2,8 @@
 
 This pilot compares one request with the same request plus a short checklist or the full text of one skill. It measures task outcomes separately from installation, triggering and visual preference. The [protocol](protocol.md) defines the checks before reviewing outputs. [Inputs](cases.json) cover five skills in seven cases.
 
+[Read the first pilot and inspect its frozen outputs](pilot-2026-12-12.md).
+
 ## Reproduce one comparison
 
 Use Python 3.11+, an authenticated Codex CLI supporting the flags in [run.py](run.py), and a model available to that account. Generation uses account quota. Each case makes three calls. With no `--case` filter the full pilot makes 21 calls.
