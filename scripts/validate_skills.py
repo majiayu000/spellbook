@@ -592,7 +592,7 @@ def render_registry_doc(entries: list[SkillEntry]) -> str:
         "",
         "See [tier criteria](skill-tiers.md) and the [skill browser](https://majiayu000.github.io/spellbook/skills.html) for review notes.",
         "",
-        "| Name | Tier | Category | Format | Lang | Runtime | Tags | Path | Description |",
+        "| Name | Category | Format | Lang | Runtime | Tags | Path | Description | Tier |",
         "|---|---|---|---|---|---|---|---|---|",
     ]
     for item in payload:
@@ -604,7 +604,6 @@ def render_registry_doc(entries: list[SkillEntry]) -> str:
             + " | ".join(
                 [
                     f"`{escape_table_cell(item['name'])}`",
-                    escape_table_cell(tiers[item["name"]]),
                     escape_table_cell(item["category"]),
                     escape_table_cell(item["format"]),
                     escape_table_cell(item.get("language", "en")),
@@ -612,6 +611,7 @@ def render_registry_doc(entries: list[SkillEntry]) -> str:
                     escape_table_cell(tags),
                     f"[{path}](../{path})",
                     escape_table_cell(item["description"]),
+                    escape_table_cell(tiers[item["name"]]),
                 ]
             )
             + " |"

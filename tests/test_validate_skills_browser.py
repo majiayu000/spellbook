@@ -144,9 +144,10 @@ def test_review_tiers_flow_into_docs_without_changing_install_metadata(tmp_path,
     assert [item["review"]["tier"] for item in rows] == ["Recommended", "Reference", "Experimental"]
     assert rows[0]["review"]["evidence"] == [report]
     rendered = catalog.render_registry_doc(reviewed)
-    assert "| `assessed` | Recommended |" in rendered
-    assert "| `guide` | Reference |" in rendered
-    assert "| `new` | Experimental |" in rendered
+    records = [line.split("|") for line in rendered.splitlines() if line.startswith("| `")]
+    assert {row[1].strip(): row[-2].strip() for row in records} == {
+        "`assessed`": "Recommended", "`guide`": "Reference", "`new`": "Experimental"
+    }
 
 
 @pytest.mark.parametrize("change", [
