@@ -27,6 +27,7 @@ REGISTRY_JSON = ROOT / "registry" / "skills.json"
 REGISTRY_DOC = ROOT / "docs" / "skill-registry.md"
 TAGS_JSON = ROOT / "registry" / "tags.json"
 TAG_OVERRIDES_FILE = ROOT / "registry" / "tag_overrides.yml"
+LANDING_PAGE = ROOT / "docs" / "index.html"
 SKILL_BROWSER = ROOT / "docs" / "skills.html"
 BROWSER_DATA_START = "/* registry-data:start */"
 BROWSER_DATA_END = "/* registry-data:end */"
@@ -607,6 +608,30 @@ def check_browser_file(entries: list[SkillEntry]) -> list[str]:
     return []
 
 
+def render_landing_counts(document: str, skill_count: int) -> str:
+    """Update only the hero, orbit and statistics counts in the static page."""
+    start, end = "<!--skill-count-->", "<!--/skill-count-->"
+    rendered, slots = re.subn(
+        rf"{start}[0-9]+{end}", f"{start}{skill_count}{end}", document
+    )
+    if slots != 3 or document.count(start) != slots or document.count(end) != slots:
+        raise ValueError("docs/index.html requires three paired skill-count markers")
+    return rendered
+
+
+def check_landing_counts(skill_count: int) -> list[str]:
+    if not LANDING_PAGE.exists():
+        return [error("docs/index.html is missing")]
+    actual = LANDING_PAGE.read_text(encoding="utf-8")
+    try:
+        expected = render_landing_counts(actual, skill_count)
+    except ValueError as exc:
+        return [error(str(exc))]
+    if actual != expected:
+        return [error("docs/index.html skill counts are stale; run scripts/validate_skills.py --write")]
+    return []
+
+
 def check_readme_counts(skill_count: int) -> list[str]:
     messages: list[str] = []
     checks = [
@@ -626,14 +651,14 @@ def check_readme_counts(skill_count: int) -> list[str]:
 
 
 def write_generated_files(entries: list[SkillEntry]) -> None:
+    landing = render_landing_counts(LANDING_PAGE.read_text(encoding="utf-8"), len(entries))
+    browser = render_browser_document(SKILL_BROWSER.read_text(encoding="utf-8"), entries)
     REGISTRY_JSON.parent.mkdir(parents=True, exist_ok=True)
     REGISTRY_JSON.write_text(render_registry_json(entries), encoding="utf-8")
     REGISTRY_DOC.write_text(render_registry_doc(entries), encoding="utf-8")
     TAGS_JSON.write_text(render_tags_json(entries), encoding="utf-8")
-    browser_document = SKILL_BROWSER.read_text(encoding="utf-8")
-    SKILL_BROWSER.write_text(
-        render_browser_document(browser_document, entries), encoding="utf-8"
-    )
+    LANDING_PAGE.write_text(landing, encoding="utf-8")
+    SKILL_BROWSER.write_text(browser, encoding="utf-8")
 
 
 def search_skills(
@@ -732,13 +757,17 @@ def main() -> int:
     validation_errors = [message for message in messages if message.startswith("ERROR:")]
 
     if args.write and not validation_errors:
-        write_generated_files(entries)
+        try:
+            write_generated_files(entries)
+        except (OSError, ValueError) as exc:
+            messages.append(error(str(exc)))
 
     if args.check:
         messages.extend(check_file(REGISTRY_JSON, render_registry_json(entries)))
         messages.extend(check_file(REGISTRY_DOC, render_registry_doc(entries)))
         messages.extend(check_file(TAGS_JSON, render_tags_json(entries)))
         messages.extend(check_browser_file(entries))
+        messages.extend(check_landing_counts(len(entries)))
         messages.extend(check_readme_counts(len(entries)))
 
     errors = [message for message in messages if message.startswith("ERROR:")]

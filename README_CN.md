@@ -39,7 +39,8 @@
 npx skills add majiayu000/spellbook --skill frontend-design --skill app-ui-design --skill ui-design-system --skill figma-to-react
 ```
 
-安装前可以运行 `npx skills add majiayu000/spellbook --list` 查看目录。
+安装前可运行 `npx skills add majiayu000/spellbook --list` 查看 CLI 能发现的技能。
+如果只需要一个技能，可从[技能浏览器](https://majiayu000.github.io/spellbook/skills.html)复制它的安装命令。
 另外四个起步组合见[选择工作流](#选择工作流)。
 
 ### 高级跨 Runtime 安装器

@@ -7,7 +7,9 @@ Spellbook supports two installable skill layouts:
 | Directory skill | `skills/<name>/SKILL.md` | Default for new skills, progressive disclosure, and skills with support files. |
 | File skill | `skills/<name>.SKILL.md` | Small, self-contained skills kept for compatibility and low-overhead authoring. |
 
-The directory format is canonical for new work. Use it whenever a skill has or may soon need `references/`, `templates/`, `scripts/`, `agents/`, `assets/`, `evals/`, or other companion files.
+Use the directory format for public CLI discovery. The skills CLI looks for
+`SKILL.md` inside a directory and can miss legacy `<name>.SKILL.md` entries.
+Use it whenever a skill has or may soon need `references/`, `templates/`, `scripts/`, `agents/`, `assets/`, `evals/`, or other companion files.
 
 File skills remain valid when the full instruction is short and self-contained. Do not convert existing file skills only for cosmetic consistency; migrate them when they grow, need support files, or are already being edited for content structure.
 
