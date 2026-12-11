@@ -1,0 +1,98 @@
+"""Collect matched, tool-free Codex responses in a new local directory."""
+
+import argparse
+import hashlib
+import json
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+ARMS = ("request", "checklist", "skill")
+
+
+def digest(value: str) -> str:
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def prompt(case: dict, arm: str) -> str:
+    contract = {
+        "html": "Return only one complete HTML document with inline CSS and JS. No external resources.",
+        "json": "Return only the requested JSON object, without Markdown fences.",
+    }[case["format"]]
+    parts = ["Offline exercise. Use only the supplied text. Do not call tools or delegate."]
+    if arm == "skill":
+        source = ROOT / "skills" / case["skill"] / "SKILL.md"
+        parts.append("Additional guidance for this task:\n" + source.read_text(encoding="utf-8"))
+    elif arm == "checklist":
+        parts.append("Additional guidance for this task:\n" + case["checklist"])
+    elif arm != "request":
+        raise ValueError("unknown arm")
+    parts.extend([case["prompt"], contract])
+    return "\n\n".join(parts)
+
+
+def measure(text: str, model: str, output: Path) -> dict:
+    command = [
+        "codex", "exec", "--ignore-user-config", "--ephemeral", "--skip-git-repo-check",
+        "--sandbox", "read-only", "--disable", "multi_agent", "--disable", "shell_tool",
+        "--disable", "memories", "--disable", "plugins", "--disable", "hooks",
+        "--enable", "skip_host_skill_discovery", "-c", "project_doc_max_bytes=0",
+        "-c", "suppress_unstable_features_warning=true", "-c", 'model_reasoning_effort="low"',
+        "--model", model, "--json", "--output-last-message", str(output), "-",
+    ]
+    result = {"prompt_sha256": digest(text), "model_requested": model, "cost": None}
+    with tempfile.TemporaryDirectory() as cwd:
+        start = time.monotonic()
+        try:
+            run = subprocess.run(command, cwd=cwd, input=text, text=True, capture_output=True, timeout=180)
+        except subprocess.TimeoutExpired:
+            return {**result, "status": "timeout"}
+        result["seconds"] = round(time.monotonic() - start, 2)
+    if run.returncode:
+        return {**result, "status": "cli_error", "exit_code": run.returncode}
+    events = [json.loads(line) for line in run.stdout.splitlines() if line.strip()]
+    for event in events:
+        item = event.get("item", {})
+        if item and item.get("type") not in {"agent_message", "reasoning"}:
+            return {**result, "status": "unexpected_item", "kind": item.get("type")}
+    completed = [e for e in events if e.get("type") == "turn.completed"]
+    if len(completed) != 1 or not output.is_file():
+        return {**result, "status": "incomplete"}
+    answer = output.read_text(encoding="utf-8")
+    if not answer.strip():
+        return {**result, "status": "empty"}
+    return {**result, "status": "ok", "usage": completed[0].get("usage"),
+            "output_sha256": digest(answer)}
+
+
+def main() -> int:
+    cases = json.loads((HERE / "cases.json").read_text())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--model", required=True)
+    parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--case", choices=[c["id"] for c in cases], action="append")
+    args = parser.parse_args()
+    dest = args.out.resolve()
+    dest.mkdir(parents=True, exist_ok=False)
+    failed = False
+    with (dest / "results.jsonl").open("x", encoding="utf-8") as log:
+        for index, case in enumerate(cases):
+            if args.case and case["id"] not in args.case:
+                continue
+            offset = index % len(ARMS)
+            for arm in ARMS[offset:] + ARMS[:offset]:
+                key = case["id"] + "-" + arm
+                print("Collecting", key, flush=True)
+                result = measure(prompt(case, arm), args.model, dest / (key + ".txt"))
+                record = {"case": case["id"], "arm": arm, **result}
+                print(json.dumps(record), file=log, flush=True)
+                print(key, result["status"], result.get("seconds"), flush=True)
+                failed |= result["status"] != "ok"
+    return int(failed)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

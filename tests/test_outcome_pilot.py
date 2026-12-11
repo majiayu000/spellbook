@@ -1,0 +1,117 @@
+"""Offline tests for evidence handling. No CLI calls or browser installs."""
+
+import json
+import subprocess
+
+import pytest
+
+from evals.outcomes import run, summarize
+
+
+def cases():
+    return json.loads((run.HERE / "cases.json").read_text(encoding="utf-8"))
+
+
+def test_input_isolation():
+    for case in cases():
+        prompts = [run.prompt(case, arm) for arm in run.ARMS]
+        source = (run.ROOT / "skills" / case["skill"] / "SKILL.md").read_text(encoding="utf-8")
+        assert [source in text for text in prompts] == [False, False, True]
+        assert [case["checklist"] in text for text in prompts] == [False, True, False]
+        assert all(text.count(case["prompt"]) == 1 for text in prompts)
+        assert all(text.endswith(prompts[0].split("\n\n", 1)[1]) for text in prompts)
+
+
+@pytest.mark.parametrize(("events", "status"), [
+    ([], "incomplete"),
+    ([{"type": "item.started", "item": {"type": "command_execution"}}], "unexpected_item"),
+    ([{"type": "turn.completed"}], "ok"),
+])
+def test_cli_exit_alone_is_insufficient(events, status, tmp_path, monkeypatch):
+    def fake_cli(command, **kwargs):
+        return subprocess.CompletedProcess(command, 0, "\n".join(map(json.dumps, events)), "")
+
+    monkeypatch.setattr(run.subprocess, "run", fake_cli)
+    output = tmp_path / "answer.txt"
+    output.write_text("an answer", encoding="utf-8")
+    result = run.measure("task", "model", output)
+    assert result["status"] == status
+    assert result["cost"] is None
+    assert result.get("usage") is None
+
+
+def test_summarize_rejects_partial_mixed_and_changed_outputs(tmp_path):
+    case = next(c for c in cases() if c["id"] == "discovery")
+    records = []
+    for arm in run.ARMS:
+        records.append({
+            "case": case["id"], "arm": arm, "model_requested": "same", "status": "ok",
+            "prompt_sha256": run.digest(run.prompt(case, arm)), "output_sha256": run.digest("{}"),
+        })
+        (tmp_path / f"discovery-{arm}.txt").write_text("{}", encoding="utf-8")
+
+    def write(rows):
+        (tmp_path / "results.jsonl").write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
+
+    write(records[:2])
+    with pytest.raises(ValueError, match="incomplete"):
+        summarize.summarize(tmp_path)
+    write(records + [records[0]])
+    with pytest.raises(ValueError, match="duplicate"):
+        summarize.summarize(tmp_path)
+    write([*records[:2], dict(records[2], model_requested="different")])
+    with pytest.raises(ValueError, match="model"):
+        summarize.summarize(tmp_path)
+    write(records)
+    assert all(row["check_failures"]["json"] for row in summarize.summarize(tmp_path))
+    (tmp_path / "discovery-request.txt").write_text("changed", encoding="utf-8")
+    with pytest.raises(ValueError, match="output changed"):
+        summarize.summarize(tmp_path)
+
+
+def test_unknown_is_not_zero_or_missing():
+    raw = {"leaders": [{"name": "magnitudedev/magnitude", "gain": 6347},
+                       {"name": "dmtrKovalenko/fframes", "gain": 1789}],
+           "unknown": ["grapedjuice/ytm-rs"], "sum_known": 9711, "observation": "Review me."}
+    assert not summarize.check_json("trends", json.dumps(raw))
+    raw["unknown"] = []
+    assert summarize.check_json("trends", json.dumps(raw)) == ["unknown"]
+    assert summarize.check_json("trends", "unavailable") == ["invalid JSON"]
+
+
+def test_visual_review_requires_matching_viewports_and_hides_arm_names(tmp_path):
+    from evals.outcomes import blind
+
+    case = next(c for c in cases() if c["id"] == "preferences")
+    browser = tmp_path / "browser"
+    browser.mkdir()
+    records, views = [], []
+    for arm in run.ARMS:
+        key = "preferences-" + arm
+        (tmp_path / f"{key}.txt").write_text(arm, encoding="utf-8")
+        records.append({
+            "case": "preferences", "arm": arm, "model_requested": "same", "status": "ok",
+            "prompt_sha256": run.digest(run.prompt(case, arm)), "output_sha256": run.digest(arm),
+        })
+        for width in (390, 1280):
+            views.append({"key": key, "width": width, "failures": [], "output_sha256": run.digest(arm)})
+            (browser / f"{key}-{width}.png").write_bytes(f"{arm}/{width}".encode())
+    (tmp_path / "results.jsonl").write_text("\n".join(map(json.dumps, records)), encoding="utf-8")
+    scores = browser / "scores.json"
+    scores.write_text(json.dumps(views[:-1]), encoding="utf-8")
+    dest = tmp_path / "review"
+    with pytest.raises(ValueError, match="viewport"):
+        blind.export(tmp_path, dest)
+    scores.write_text(json.dumps(views), encoding="utf-8")
+    blind.export(tmp_path, dest)
+    mapping = json.loads((dest / "answer-key.json").read_text())["preferences"]
+    assert set(mapping.values()) == set(run.ARMS)
+    assert len(list((dest / "images").iterdir())) == 6
+    for letter, arm in mapping.items():
+        for width in (390, 1280):
+            image = dest / "images" / f"preferences-{letter}-{width}.png"
+            assert image.read_bytes() == f"{arm}/{width}".encode()
+    views[0]["output_sha256"] = "stale"
+    scores.write_text(json.dumps(views), encoding="utf-8")
+    with pytest.raises(ValueError, match="stale"):
+        summarize.summarize(tmp_path)
