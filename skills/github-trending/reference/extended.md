@@ -39,7 +39,7 @@
 ## 2. 项目评估维度（筛选 + 分析必读）
 
 ### 基础指标（必须看）
-- Stars + **stars_today**（脚本已提供）
+- 总 Star 和 `period_stars`（`meta.since` 指定周期，`null` 表示读数未知）。兼容字段 `stars_today` 也按所选周期计数，缺失时仍返回 0。
 - Forks / Contributors
 - 最近提交频率（可后续用 API 补）
 - Issue / PR 响应（社区健康）
@@ -72,7 +72,7 @@
 
 ### 单项目卡片（用于 TOP N）
 ```markdown
-### {rank}. {full_name} ⭐ {stars} (+{stars_today} today)
+### {rank}. {full_name} ⭐ {stars} （{since} 新增 {period_stars}）
 > {description}
 
 - **语言**: {language} | **License**: (后续 enrich)

@@ -17,7 +17,7 @@ jobs:
           python-version: "3.11"
 
       - name: Install validation dependencies
-        run: python3 -m pip install PyYAML pytest
+        run: python3 -m pip install PyYAML pytest -r skills/github-trending/requirements.txt
 
       - name: Validate skill registry
         run: python3 scripts/validate_skills.py --check

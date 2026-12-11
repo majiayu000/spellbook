@@ -12,7 +12,7 @@ GitHub Trending 可靠数据获取脚本
 输出: stdout JSON
   {
     "meta": {"source": "github-trending-scrape", "since": "daily", "language": "...", "count": N, "fetched_at": "..."},
-    "items": [ { "rank": 1, "full_name": "owner/repo", "url": "...", "description": "...", "language": "...", "stars": 12345, "stars_today": 234, "forks": 123, "owner": "...", "name": "..." }, ... ]
+    "items": [ { "rank": 1, "full_name": "owner/repo", "url": "...", "description": "...", "language": "...", "stars": 12345, "period_stars": 234, "stars_today": 234, "forks": 123, "owner": "...", "name": "..." }, ... ]
   }
 
 首次使用:
@@ -27,6 +27,7 @@ import re
 import sys
 import time
 from datetime import datetime, timezone
+from decimal import Decimal
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlencode
 
@@ -82,19 +83,37 @@ def safe_text(tag: Optional[Tag], strip: bool = True) -> str:
     return text.strip() if strip else text
 
 
+# Only a suffix on the number denotes thousands. The k in "week" is text.
+_COUNT = r"(?P<count>(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)|[0-9]+\.[0-9]+(?=k))(?P<unit>k?)"
+_PERIOD = r"stars?\s+(?:today|this\s+(?:week|month))"
+
+
+def _parse_count(text: str) -> Optional[int]:
+    match = re.fullmatch(
+        rf"{_COUNT}(?:\s+(?:{_PERIOD}|stars?|forks?|followers?))?", text.strip(), re.I
+    )
+    if not match:
+        return None
+    value = match["count"].replace(",", "")
+    return int(Decimal(value) * 1000) if match["unit"] else int(value)
+
+
 def parse_stars(text: str) -> int:
-    if not text:
-        return 0
-    t = text.lower().replace(",", "").replace(" ", "").strip()
-    if "k" in t:
-        try:
-            return int(float(t.replace("k", "")) * 1000)
-        except ValueError:
-            return 0
-    try:
-        return int("".join(c for c in t if c.isdigit()))
-    except ValueError:
-        return 0
+    return _parse_count(text) or 0
+
+
+def _period_stars(article: Tag) -> Optional[int]:
+    badge = article.select_one("span.d-inline-block.float-sm-right")
+    if badge is not None:
+        return _parse_count(badge.get_text(" ", strip=True))
+    # Older pages use an unstyled span or small. Ignore unrelated numbers.
+    for tag in article.find_all(["span", "small"]):
+        text = tag.get_text(" ", strip=True)
+        if re.search(rf"\s{_PERIOD}$", text, re.I):
+            count = _parse_count(text)
+            if count is not None:
+                return count
+    return None
 
 
 def parse_repository(article: Tag) -> Optional[Dict[str, Any]]:
@@ -135,15 +154,7 @@ def parse_repository(article: Tag) -> Optional[Dict[str, Any]]:
         stars_text = safe_text(stars_tag)
         stars = parse_stars(stars_text)
 
-        # 今日新增 (常见于 "X stars today" 或小 span)
-        today_tag = article.select_one("span.d-inline-block.float-sm-right, span:-soup-contains('stars today'), small")
-        stars_today_text = safe_text(today_tag)
-        stars_today = parse_stars(stars_today_text)
-        # 兜底：有些页面在 title 或相邻文本
-        if stars_today == 0 and "stars today" in article.get_text().lower():
-            m = re.search(r"(\d[\d,]*)\s*stars? today", article.get_text(), re.I)
-            if m:
-                stars_today = parse_stars(m.group(1))
+        period_stars = _period_stars(article)
 
         # Forks (可选)
         forks_tag = article.select_one("a[href$='/forks'], a[href*='forks']")
@@ -160,7 +171,8 @@ def parse_repository(article: Tag) -> Optional[Dict[str, Any]]:
             "description": description[:300] if description else "",
             "language": language,
             "stars": stars,
-            "stars_today": stars_today,
+            "period_stars": period_stars,
+            "stars_today": period_stars or 0,  # Legacy numeric field for all windows.
             "forks": forks,
         }
     except Exception:
