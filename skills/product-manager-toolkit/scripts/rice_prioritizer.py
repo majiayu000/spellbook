@@ -59,12 +59,20 @@ SAMPLE_ROWS = [
 ]
 
 
+def percentage(number: float) -> float:
+    # Divide the normalized decimal, so 66.6% and 0.666 rank identically.
+    # Leave non-finite inputs to the field-specific validation below.
+    if not math.isfinite(number):
+        return number
+    return float(Fraction(str(number)) / 100)
+
+
 def parse_number(value: str, mapping: dict[str, float], field: str) -> float:
     normalized = str(value).strip().lower()
     if normalized in mapping:
         return mapping[normalized]
     try:
-        number = float(normalized[:-1]) / 100 if normalized.endswith("%") else float(normalized)
+        number = percentage(float(normalized[:-1])) if normalized.endswith("%") else float(normalized)
     except ValueError as exc:
         allowed = ", ".join(sorted(mapping)) or "number"
         raise ValueError(f"{field} must be numeric or one of: {allowed}") from exc
@@ -79,11 +87,11 @@ def parse_confidence(value: str) -> float:
         return CONFIDENCE[normalized]
     try:
         if normalized.endswith("%"):
-            confidence = float(normalized[:-1]) / 100
+            confidence = percentage(float(normalized[:-1]))
         else:
             confidence = float(normalized)
             if confidence > 1:
-                confidence /= 100
+                confidence = percentage(confidence)
     except ValueError as exc:
         raise ValueError("confidence must be numeric, a percentage, or one of: high, medium, low") from exc
     if not 0 <= confidence <= 1:
