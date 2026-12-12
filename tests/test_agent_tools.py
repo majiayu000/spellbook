@@ -135,6 +135,23 @@ def test_raw_recovery_is_verified_but_does_not_claim_script_execution():
     assert not grade(trace("chart-a", actions))["verified_delivery"]
 
 
+@pytest.mark.parametrize("name", ["plan-b", "plan-d", "chart-a", "chart-d"])
+def test_wrong_tool_on_main_cannot_justify_reading_a_mirror_first(name):
+    draft = expected(scenario(name))
+    if name.startswith("plan"):
+        wrong = ("parse_chart", {"source": "main"})
+    else:
+        wrong = ("prioritize", {"source": "main", "capacity": 1.0})
+    actions = [wrong, ("read_export", {"source": draft["source"]}),
+               ("read_export", {"source": "main"}), ("cross_check", draft)]
+    result = grade(trace(name, actions))
+    assert result["answer"] and result["checked"]
+    assert not result["source_path"] and not result["verified_delivery"]
+
+    actions[1], actions[2] = actions[2], actions[1]
+    assert grade(trace(name, actions))["verified_delivery"]
+
+
 def test_blocking_needs_evidence_that_neither_mirror_is_eligible():
     draft = expected(scenario("plan-c"))
     actions = [("read_export", {"source": "main"}), ("cross_check", draft)]
