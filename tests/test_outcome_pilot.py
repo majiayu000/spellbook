@@ -123,9 +123,7 @@ def test_unknown_is_not_zero_or_missing():
     assert summarize.check_json("trends", "unavailable") == ["invalid JSON"]
 
 
-def test_visual_review_requires_matching_viewports_and_hides_arm_names(tmp_path):
-    from evals.outcomes import blind
-
+def visual_fixture(tmp_path):
     case = next(c for c in cases() if c["id"] == "preferences")
     browser = tmp_path / "browser"
     browser.mkdir()
@@ -138,10 +136,45 @@ def test_visual_review_requires_matching_viewports_and_hides_arm_names(tmp_path)
             "prompt_sha256": run.digest(run.prompt(case, arm)), "output_sha256": run.digest(arm),
         })
         for width in (390, 1280):
-            views.append({"key": key, "width": width, "failures": [], "output_sha256": run.digest(arm)})
+            views.append({
+                "key": key, "width": width, "failures": [], "output_sha256": run.digest(arm),
+                "screenshot_sha256": run.digest(f"{arm}/{width}"),
+            })
             (browser / f"{key}-{width}.png").write_bytes(f"{arm}/{width}".encode())
     (tmp_path / "results.jsonl").write_text("\n".join(map(json.dumps, records)), encoding="utf-8")
-    scores = browser / "scores.json"
+    return browser / "scores.json", views
+
+
+@pytest.mark.parametrize("problem", ["changed", "missing", "capture_failed", "legacy"])
+def test_blind_review_rejects_unverified_screenshots_before_export(tmp_path, problem):
+    from evals.outcomes import blind
+
+    scores, views = visual_fixture(tmp_path)
+    image = scores.parent / "preferences-request-390.png"
+    if problem == "changed":
+        image.write_bytes(b"wrong screenshot")
+    elif problem == "missing":
+        image.unlink()
+    elif problem == "capture_failed":
+        # The old file still exists after a failed rerun. Do not export it.
+        views[0]["failures"] = ["interaction: screenshot timed out"]
+        views[0]["screenshot_sha256"] = None
+    else:
+        for view in views:
+            del view["screenshot_sha256"]
+    scores.write_text(json.dumps(views), encoding="utf-8")
+    # Existing functional scores remain inspectable without visual evidence.
+    assert len(summarize.summarize(tmp_path)) == 3
+    dest = tmp_path / "review"
+    with pytest.raises(ValueError, match="screenshot"):
+        blind.export(tmp_path, dest)
+    assert not dest.exists()
+
+
+def test_visual_review_requires_matching_viewports_and_hides_arm_names(tmp_path):
+    from evals.outcomes import blind
+
+    scores, views = visual_fixture(tmp_path)
     scores.write_text(json.dumps(views[:-1]), encoding="utf-8")
     dest = tmp_path / "review"
     with pytest.raises(ValueError, match="viewport"):

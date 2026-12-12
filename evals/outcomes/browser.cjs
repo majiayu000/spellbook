@@ -150,6 +150,7 @@ async function evaluate(browser, html, id, width, file) {
   const page = await context.newPage();
   page.setDefaultTimeout(1800);
   const failures = [];
+  let screenshot_sha256 = null;
   const check = (name, ok) => { if (!ok) failures.push(name); };
   page.on('pageerror', () => failures.push('pageError'));
   const url = 'https://example.invalid/';
@@ -161,7 +162,9 @@ async function evaluate(browser, html, id, width, file) {
     await page.goto(url);
     await page.waitForTimeout(450);
     check('width', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await page.screenshot({ path: file, animations: 'disabled' });
+    // Hash this capture, never a file left behind by an earlier browser run.
+    const png = await page.screenshot({ path: file, animations: 'disabled' });
+    screenshot_sha256 = createHash('sha256').update(png).digest('hex');
     await tasks[id](page, check);
     check('finalWidth', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   } catch (err) {
@@ -169,7 +172,7 @@ async function evaluate(browser, html, id, width, file) {
   } finally {
     await context.close();
   }
-  return failures;
+  return { failures, screenshot_sha256 };
 }
 
 async function main(root) {
@@ -187,9 +190,9 @@ async function main(root) {
       const html = readFileSync(join(root, key + '.txt'), 'utf8');
       if (createHash('sha256').update(html).digest('hex') !== r.output_sha256) throw Error('Output changed: ' + key);
       for (const width of [390, 1280]) {
-        const failures = await evaluate(browser, html, r.case, width, join(folder, key + '-' + width + '.png'));
-        scores.push({ key, width, failures, output_sha256: r.output_sha256 });
-        console.log(key, width, failures);
+        const view = await evaluate(browser, html, r.case, width, join(folder, key + '-' + width + '.png'));
+        scores.push({ key, width, ...view, output_sha256: r.output_sha256 });
+        console.log(key, width, view.failures);
       }
     }
   } finally {
