@@ -6,6 +6,7 @@ import json
 from decimal import Decimal
 from pathlib import Path
 
+from evals.outcomes.run import read_answer
 from .collect import ARMS, digest, execute, inputs, prompt
 
 
@@ -107,7 +108,7 @@ def score(folder: Path) -> list[dict]:
             raise ValueError(f"Prompt changed: {identity}")
         r["script_errors"] = script_errors(data, output)
         if r["status"] == "ok":
-            text = (folder / f"{stem}-{arm}.txt").read_text(encoding="utf-8")
+            text = read_answer(folder / f"{stem}-{arm}.txt")
             if digest(text) != r["output_sha256"]:
                 raise ValueError(f"Answer changed: {identity}")
             try:

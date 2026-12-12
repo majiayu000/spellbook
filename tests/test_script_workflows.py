@@ -78,3 +78,27 @@ def test_incomplete_or_changed_evidence_cannot_be_scored(tmp_path):
     (tmp_path / "weekly-1-script.json").write_text("{}", encoding="utf-8")
     with pytest.raises(ValueError, match="Script evidence changed"):
         score.score(tmp_path)
+
+
+@pytest.mark.parametrize(("original", "edited"), [("\r\n", "\n"), ("\n", "\r\n"), ("\r", "\n")])
+def test_workflow_checks_original_answer_bytes(tmp_path, monkeypatch, original, edited):
+    dest = tmp_path / "results"
+    target = score.priorities(collect.inputs()["onboarding"])
+    answer = json.dumps(target, indent=2).replace("\n", original)
+
+    def fake_measure(text, model, output):
+        output.write_bytes(answer.encode("utf-8"))
+        return {"prompt_sha256": collect.digest(text), "model_requested": model,
+                "status": "ok", "output_sha256": collect.digest(answer)}
+
+    monkeypatch.setattr(collect, "measure", fake_measure)
+    monkeypatch.setattr("sys.argv", [
+        "collect", "--case", "onboarding", "--model", "test", "--out", str(dest),
+    ])
+    assert collect.main() == 0
+    rows = score.score(dest)
+    assert len(rows) == 8 and all(not row["errors"] for row in rows)
+
+    (dest / "onboarding-1-request.txt").write_bytes(answer.replace(original, edited).encode("utf-8"))
+    with pytest.raises(ValueError, match="Answer changed"):
+        score.score(dest)
