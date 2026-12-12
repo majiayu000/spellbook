@@ -113,6 +113,18 @@ def test_summarize_rejects_partial_mixed_and_changed_outputs(tmp_path):
         summarize.summarize(tmp_path)
 
 
+@pytest.mark.parametrize("line", [None, True, "7", 7.0, 0, 15])
+def test_audit_checks_line_on_every_finding(line):
+    findings = [{"line": n, "problem": "p", "witness": "w"} for n in (3, 5, 13)]
+    extra = {"problem": "p", "witness": "w"}
+    if line is not None:
+        extra["line"] = line
+    findings.append(extra)
+    assert summarize.check_json("audit", json.dumps({"findings": findings})) == ["line"]
+    extra["line"] = 7
+    assert not summarize.check_json("audit", json.dumps({"findings": findings}))
+
+
 def test_unknown_is_not_zero_or_missing():
     raw = {"leaders": [{"name": "magnitudedev/magnitude", "gain": 6347},
                        {"name": "dmtrKovalenko/fframes", "gain": 1789}],
