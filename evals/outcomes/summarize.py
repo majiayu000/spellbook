@@ -46,6 +46,7 @@ def check_json(task: str, raw: str) -> list[str]:
         lines = {f["line"] for f in findings if type(f.get("line")) is int}
         checks = {
             "count": 3 <= len(findings) <= 4,
+            "line": all(type(f.get("line")) is int and 1 <= f["line"] <= 14 for f in findings),
             "cache": bool(lines & {3, 4, 7}),
             "discount": 5 in lines,
             "write error": bool(lines & {12, 13}),
