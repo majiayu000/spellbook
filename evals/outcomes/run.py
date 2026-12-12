@@ -17,6 +17,11 @@ def digest(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
 
 
+def read_answer(path: Path) -> str:
+    # Match browser.cjs: hash the original UTF-8 text without normalizing newlines.
+    return path.read_bytes().decode("utf-8")
+
+
 def prompt(case: dict, arm: str) -> str:
     contract = {
         "html": "Return only one complete HTML document with inline CSS and JS. No external resources.",
@@ -82,7 +87,7 @@ def measure(text: str, model: str, output: Path) -> dict:
     if len(completed) != 1 or not output.is_file():
         return {**result, "status": "incomplete"}
     try:
-        answer = output.read_text(encoding="utf-8")
+        answer = read_answer(output)
     except (OSError, UnicodeDecodeError):
         return {**result, "status": "unreadable_output"}
     if not answer.strip():

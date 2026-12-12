@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-from .run import ARMS, HERE, digest, prompt
+from .run import ARMS, HERE, digest, prompt, read_answer
 
 
 def nonempty(value: object) -> bool:
@@ -74,7 +74,7 @@ def summarize(root: Path, *, include_screenshot_hashes: bool = False) -> list[di
         if r["prompt_sha256"] != digest(prompt(case, arm)):
             raise ValueError(f"input changed: {key}")
         if r["status"] == "ok":
-            answer = (root / (key + ".txt")).read_text(encoding="utf-8")
+            answer = read_answer(root / (key + ".txt"))
             if digest(answer) != r["output_sha256"]:
                 raise ValueError(f"output changed: {key}")
             if case["format"] == "html":

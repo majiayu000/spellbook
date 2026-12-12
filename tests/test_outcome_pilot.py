@@ -1,5 +1,6 @@
 """Offline tests for evidence handling. No CLI calls or browser installs."""
 
+import hashlib
 import json
 import subprocess
 from pathlib import Path
@@ -82,6 +83,26 @@ def test_failed_attempt_does_not_abort_or_score_the_comparison(failure, status, 
     assert rows[1]["cost"] is None
     assert "check_failures" not in rows[1]
     assert "output_sha256" not in rows[1]
+
+
+@pytest.mark.parametrize(("original", "edited"), [(b"\r\n", b"\n"), (b"\n", b"\r\n"), (b"\r", b"\n")])
+def test_answer_digest_preserves_line_endings(original, edited, tmp_path, monkeypatch):
+    dest = tmp_path / "results"
+    answer = original.join([b"{", '  "note": "café"'.encode("utf-8"), b"}"])
+
+    def fake_cli(command, **kwargs):
+        Path(command[command.index("--output-last-message") + 1]).write_bytes(answer)
+        return subprocess.CompletedProcess(command, 0, '{"type":"turn.completed"}', "")
+
+    monkeypatch.setattr(run.subprocess, "run", fake_cli)
+    monkeypatch.setattr("sys.argv", ["run", "--model", "fake", "--case", "discovery", "--out", str(dest)])
+    assert run.main() == 0
+    rows = summarize.summarize(dest)
+    assert [row["output_sha256"] for row in rows] == [hashlib.sha256(answer).hexdigest()] * 3
+
+    (dest / "discovery-request.txt").write_bytes(answer.replace(original, edited))
+    with pytest.raises(ValueError, match="output changed"):
+        summarize.summarize(dest)
 
 
 def test_summarize_rejects_partial_mixed_and_changed_outputs(tmp_path):
