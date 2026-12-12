@@ -13,14 +13,16 @@ SCRIPT = Path(__file__).resolve().parents[1] / "skills/product-manager-toolkit/s
 VALID_ROW = {"name": "Valid feature", "reach": "100", "impact": "high", "confidence": "80%", "effort": "m"}
 
 
-def run_cli(tmp_path: Path, rows: list[dict[str, str]], output: str = "json") -> subprocess.CompletedProcess[str]:
+def run_cli(
+    tmp_path: Path, rows: list[dict[str, str]], output: str = "json", capacity: str = "1"
+) -> subprocess.CompletedProcess[str]:
     input_path = tmp_path / "features.csv"
     with input_path.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=list(VALID_ROW))
         writer.writeheader()
         writer.writerows(rows)
     return subprocess.run(
-        [sys.executable, str(SCRIPT), str(input_path), "--output", output, "--capacity", "1"],
+        [sys.executable, str(SCRIPT), str(input_path), "--output", output, "--capacity", capacity],
         capture_output=True,
         text=True,
         check=False,
@@ -106,3 +108,36 @@ def test_sample_workflow_remains_unchanged(tmp_path: Path) -> None:
         "Self-serve onboarding checklist", "CSV import error preview", "Advanced admin analytics"
     ]
     assert [feature["rice_score"] for feature in payload["features"]] == [4800.0, 1900.0, 360.0]
+
+
+@pytest.mark.parametrize("output", ["json", "csv", "text"])
+@pytest.mark.parametrize(("limit", "selected"), [
+    ("0.3", ["A", "B"]),
+    ("0.29999999999999993", ["A", "C"]),
+])
+def test_fractional_capacity(tmp_path: Path, output: str, limit: str, selected: list[str]) -> None:
+    rows = [
+        {**VALID_ROW, "name": "A", "effort": "0.1"},
+        {**VALID_ROW, "name": "B", "effort": "0.2"},
+        {**VALID_ROW, "name": "C", "reach": "1", "effort": "0.01"},
+    ]
+    result = run_cli(tmp_path, rows, output, limit)
+    assert result.returncode == 0, result.stderr
+    if output == "json":
+        payload = json.loads(result.stdout)
+        assert [row["name"] for row in payload["roadmap"]] == selected
+        actual = [row["name"] for row in payload["features"] if row["selected"]]
+    elif output == "csv":
+        actual = [row["name"] for row in csv.DictReader(result.stdout.splitlines()) if row["selected"] == "True"]
+    else:
+        actual = [line.split("|")[2].strip() for line in result.stdout.splitlines() if line.endswith("| yes |")]
+    assert actual == selected
+
+
+@pytest.mark.parametrize("capacity", ["NaN", "inf", "-inf", "1e309"])
+def test_nonfinite_capacity_returns_clean_error(tmp_path: Path, capacity: str) -> None:
+    result = run_cli(tmp_path, [VALID_ROW], capacity=capacity)
+    assert result.returncode != 0
+    assert result.stdout == ""
+    assert "error:" in result.stderr
+    assert "Traceback" not in result.stderr
