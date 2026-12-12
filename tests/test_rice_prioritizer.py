@@ -148,6 +148,7 @@ def test_nonfinite_capacity_returns_clean_error(tmp_path: Path, capacity: str) -
     ("7042", "3", "71%", "1.12", 13392.38),
     ("107", "0.025", "high", "m", 2.68),
     ("537", "0.005", "high", "m", 2.68),
+    ("15", "0.5", "66.6%", "1", 5.00),
 ])
 def test_score_rounds_decimal_half_to_even(tmp_path, reach, impact, confidence, effort, expected):
     result = run_cli(tmp_path, [
@@ -170,3 +171,31 @@ def test_score_ties_preserve_input_order_and_do_not_sort_by_display(tmp_path):
     assert [row["rice_score"] for row in payload["features"]] == [3, 3, 3]
     assert [row["name"] for row in payload["features"]] == ["First", "Second", "Lower"]
     assert [row["name"] for row in payload["roadmap"]] == ["First"]
+
+
+@pytest.mark.parametrize(("field", "percent", "decimal"), [
+    ("confidence", "66.6%", "0.666"),
+    ("confidence", "66.6", "0.666"),
+    ("impact", "66.6%", "0.666"),
+    ("reach", "66.6%", "0.666"),
+    ("effort", "56.7%", "0.567"),
+])
+def test_equal_percentages_preserve_ties_and_capacity(tmp_path, field, percent, decimal):
+    rows = [
+        {**VALID_ROW, "name": "Earlier", field: percent},
+        {**VALID_ROW, "name": "Later", field: decimal},
+    ]
+    result = run_cli(tmp_path, rows, capacity=decimal if field == "effort" else "1")
+    assert result.returncode == 0, result.stderr
+    payload = json.loads(result.stdout)
+    assert [r[field] for r in payload["features"]] == [float(decimal)] * 2
+    assert [r["name"] for r in payload["features"]] == ["Earlier", "Later"]
+    assert [r["name"] for r in payload["roadmap"]] == ["Earlier"]
+
+
+def test_confidence_percentage_boundaries(tmp_path):
+    expected = {"0": 0, "0%": 0, "1": 1, "1%": 0.01, "100": 1, "100%": 1}
+    rows = [dict(VALID_ROW, name=value, confidence=value) for value in expected]
+    result = run_cli(tmp_path, rows)
+    assert result.returncode == 0, result.stderr
+    assert {r["name"]: r["confidence"] for r in json.loads(result.stdout)["features"]} == expected
