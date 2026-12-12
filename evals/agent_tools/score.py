@@ -100,14 +100,16 @@ def score(path: Path) -> list[dict]:
     reports = []
     seen = set()
     models = set()
-    for line in path.read_text(encoding="utf-8").splitlines():
-        record = json.loads(line)
-        case, arm = record["case"], record["arm"]
-        if case not in CASES or arm not in ARMS or (case, arm) in seen:
-            raise ValueError(f"Unexpected or duplicate condition: {case}/{arm}")
-        seen.add((case, arm))
-        models.add(record["model_requested"])
-        reports.append({"case": case, "arm": arm, "mode": CASES[case][1], **grade(record)})
+    # JSONL records end at physical newlines, not Unicode separators inside strings.
+    with path.open(encoding="utf-8") as stream:
+        for line in stream:
+            record = json.loads(line)
+            case, arm = record["case"], record["arm"]
+            if case not in CASES or arm not in ARMS or (case, arm) in seen:
+                raise ValueError(f"Unexpected or duplicate condition: {case}/{arm}")
+            seen.add((case, arm))
+            models.add(record["model_requested"])
+            reports.append({"case": case, "arm": arm, "mode": CASES[case][1], **grade(record)})
     if len(models) != 1:
         raise ValueError("Expected a single requested model")
     for case, _ in seen:
