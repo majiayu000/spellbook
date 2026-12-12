@@ -1,9 +1,12 @@
 """Offline replay tests. No model, MCP service, credentials or live GitHub needed."""
 
 import json
+import subprocess
+from pathlib import Path
 
 import pytest
 
+from evals.agent_tools import collect
 from evals.agent_tools.score import grade, score
 from evals.agent_tools.server import invoke
 from evals.agent_tools.tasks import expected, prompt, reference, scenario
@@ -141,3 +144,50 @@ def test_reject_changed_prompt_or_response_and_preserve_missing_observation():
         grade(dict(row, arm="skill"))
     with pytest.raises(ValueError, match="Response changed"):
         grade(dict(row, answer="{}"))
+
+
+@pytest.mark.parametrize(("failure", "status"), [
+    (OSError("private diagnostic"), "launch_error"),
+    (subprocess.TimeoutExpired("fake", 180), "timeout"),
+    (UnicodeDecodeError("utf-8", b"\xff", 0, 1, "bad byte"), "invalid_event"),
+    ("private diagnostic", "invalid_event"),
+    ("[]", "invalid_event"),
+    ("{}", "invalid_event"),
+    ('{"type":"item.completed"}', "invalid_event"),
+    ('{"type":"item.completed","item":{"type":"agent_message","text":null}}', "invalid_event"),
+    ('{"type":"item.completed","item":{"type":"mcp_tool_call"}}', "invalid_event"),
+    ('{"type":"item.completed","item":{"type":"mcp_tool_call","tool":"inventory"}}', "invalid_event"),
+    (b"\xff", "invalid_trace"),
+    (b'null', "invalid_trace"),
+    (b'{"tool":"inventory","args":{}}', "invalid_trace"),
+    (b'{"tool":', "invalid_trace"),
+])
+def test_failed_collection_preserves_remaining_arms(failure, status, tmp_path, monkeypatch):
+    output = tmp_path / "runs.jsonl"
+    attempts = []
+
+    def fake_cli(command, **kwargs):
+        attempts.append(kwargs["input"])
+        events = ['{"type":"item.completed","item":{"type":"agent_message","text":"{}"}}',
+                  '{"type":"turn.completed"}']
+        if len(attempts) == 1:
+            if isinstance(failure, Exception):
+                raise failure
+            if isinstance(failure, bytes):
+                (Path(kwargs["cwd"]) / "calls.jsonl").write_bytes(failure)
+            else:
+                events.insert(0, failure)
+        return subprocess.CompletedProcess(command, 0, "\n".join(events), "")
+
+    monkeypatch.setattr(subprocess, "run", fake_cli)
+    monkeypatch.setattr("sys.argv", ["collect", "--model", "fake", "--case", "plan-a", "--out", str(output)])
+    assert collect.main() == 1
+    assert len(set(attempts)) == len(attempts) == 3
+    raw = output.read_text(encoding="utf-8")
+    assert "private diagnostic" not in raw
+    rows = [json.loads(line) for line in raw.splitlines()]
+    assert rows[0]["seconds"] >= 0
+    assert "answer_sha256" not in rows[0]
+    reports = score(output)
+    assert [r["status"] for r in reports] == [status, "ok", "ok"]
+    assert "answer" not in reports[0]
