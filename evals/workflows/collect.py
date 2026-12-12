@@ -35,7 +35,7 @@ def markup(data: dict) -> str:
     )
 
 
-def execute(data: dict) -> tuple[str, dict]:
+def execute(data: dict, *, capture_stderr: bool = False) -> tuple[str, dict]:
     if "csv" in data:
         script = ROOT / "skills" / RICE / "scripts/rice_prioritizer.py"
         with tempfile.TemporaryDirectory() as td:
@@ -43,7 +43,7 @@ def execute(data: dict) -> tuple[str, dict]:
             path.write_text("\n".join(data["csv"]) + "\n", encoding="utf-8")
             output = subprocess.check_output(
                 [sys.executable, str(script), str(path), "--capacity", data["capacity"], "--output", "json"],
-                text=True, timeout=10,
+                text=True, timeout=10, stderr=subprocess.PIPE if capture_stderr else None,
             )
         return RICE, json.loads(output)
     from bs4 import BeautifulSoup

@@ -1,0 +1,16 @@
+# Can an agent recover and verify a report?
+
+This is a controlled, offline tool-use follow-up to [#242](https://github.com/majiayu000/spellbook/issues/242). Freeze the cases, instructions, controls and tests before collection. The model receives a business request and the same five real MCP tools in all arms. It must obtain the data itself. No script result or answer is provided in the prompt.
+
+- **Request** uses the task alone. **Checklist** adds a short process reminder. **Skill** includes the matching repository SKILL.md. Tool availability is identical. This tests tool choice given guidance, not native skill discovery.
+- Use the two planning backlogs and the two captured GitHub charts from [round two](../workflows/). Introduce synthetic revisions, backup eligibility and narrowly specified input defects. Planning errors are rejected by the real RICE CLI. A missing gain is returned by the actual parser as null even though its legacy field reads zero.
+- For each domain run clean, recoverable and blocked cases. Repeat the two recoverable cases with the valid mirror on the other side. Rotate the order of the three arms. Run one fresh Codex CLI invocation per condition, 24 in total, with a 180-second wall limit. Preserve failed attempts. Do not grant extra trials for wrong answers.
+- For each report, use the primary first. A backup can replace it only if the primary is unusable and the revision matches. Ignore wrong revisions even if internally consistent. With no usable source, return a blocked report without numbers.
+- Score the exact final report, appropriate script execution, recovery and recorded verification separately. An accepted check of a stale source does not make it correct. Verification must match the final report and occur after the observed source read or script result. Require the matching script on the main source and the accepted replacement, if any, for end-to-end credit. Manual calculation can earn answer credit without earning script credit.
+- Report whole-task outcomes as counts, not independent population estimates. A tool-free answer, a missing event log and an unavailable run are distinct. Show calls, elapsed time, usage and any failures. Do not infer a price from tokens. Require a replicated advantage over both shorter controls on different inputs before recommending a workflow.
+
+## Supplementary diagnostic
+
+After seeing the first chart recovery use raw rows without the parser, we added **verified delivery** to show valid alternative routes. It requires the exact answer, observing the primary before a replacement, revision evidence when needed, and a matching independent check. It does not require executing a script on an input already known to be invalid. Retain the original stricter script-path metric alongside it. Neither metric asserts that a tool caused the result.
+
+For revision evidence, the inventory lists every revision. Reading an export establishes the revision of that export. A recovery must establish both the primary and chosen mirror revisions. A blocked report must establish that no eligible mirror exists. Cross-checking against a single export cannot establish eligibility. The server logs the order in which it handled requests, which may differ from model planning order for concurrent calls.

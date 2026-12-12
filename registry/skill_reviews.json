@@ -23,8 +23,8 @@
   },
   "github-trending": {
     "tier": "Experimental",
-    "note": "The scraper matched 20 names and period gains in two live checks. The separate model comparison used frozen HTML. It did not test automatic tool selection.",
-    "evidence": ["evals/outcomes/pilot-2026-12-12.md", "evals/workflows/report-2026-12-12.md"]
+    "note": "The scraper matched 20 names and gains in two live checks. A separate MCP experiment tested missing values, fallback revisions and when to stop on frozen data.",
+    "evidence": ["evals/outcomes/pilot-2026-12-12.md", "evals/workflows/report-2026-12-12.md", "evals/agent_tools/report-2026-12-12.md"]
   },
   "golang-web": {"tier": "Reference", "note": "Go web application structure and project templates."},
   "harmonyos-app": {"tier": "Reference", "note": "ArkTS, ArkUI and Stage model guidance with a project template."},
@@ -38,8 +38,8 @@
   },
   "product-manager-toolkit": {
     "tier": "Experimental",
-    "note": "The RICE script matched an independent decimal check on 1,000 synthetic rows. The shorter model tasks tied. Estimates and product judgment were outside the test.",
-    "evidence": ["evals/workflows/report-2026-12-12.md"]
+    "note": "RICE matched a decimal check on 1,000 synthetic rows. A separate MCP experiment tested invalid inputs and recovery. Neither task evaluated product judgment.",
+    "evidence": ["evals/workflows/report-2026-12-12.md", "evals/agent_tools/report-2026-12-12.md"]
   },
   "product-ux-expert": {"tier": "Reference", "note": "Interaction design and UX review guidance."},
   "python-project": {"tier": "Reference", "note": "Python project architecture and starter templates."},
