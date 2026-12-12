@@ -34,20 +34,52 @@ def collect(case: str, arm: str, model: str) -> dict:
             run = subprocess.run(command, cwd=folder, input=text, text=True,
                                  capture_output=True, timeout=180)
         except subprocess.TimeoutExpired:
-            return {**record, "status": "timeout"}
-        record["seconds"] = round(time.monotonic() - start, 2)
+            record["status"] = "timeout"
+            return record
+        except OSError:
+            record["status"] = "launch_error"
+            return record
+        except UnicodeDecodeError:
+            record["status"] = "invalid_event"
+            return record
+        finally:
+            record["seconds"] = round(time.monotonic() - start, 2)
         if run.returncode:
             return {**record, "status": "cli_error", "exit_code": run.returncode}
-        events = [json.loads(line) for line in run.stdout.splitlines() if line.strip()]
-        items = [e["item"] for e in events if e.get("type") == "item.completed"]
+        try:
+            events = [json.loads(line) for line in run.stdout.split("\n") if line.strip()]
+        except (ValueError, RecursionError):
+            return {**record, "status": "invalid_event"}
+        items = []
+        for event in events:
+            if not isinstance(event, dict) or not isinstance(event.get("type"), str):
+                return {**record, "status": "invalid_event"}
+            if event["type"] != "item.completed":
+                continue
+            item = event.get("item")
+            if not isinstance(item, dict) or not isinstance(item.get("type"), str):
+                return {**record, "status": "invalid_event"}
+            if item["type"] == "agent_message" and not isinstance(item.get("text"), str):
+                return {**record, "status": "invalid_event"}
+            if item["type"] == "mcp_tool_call" and not all(
+                isinstance(item.get(key), str) for key in ("server", "tool", "status")
+            ):
+                return {**record, "status": "invalid_event"}
+            items.append(item)
         record["events"] = [
             {"tool": item["tool"], "status": item.get("status"), "server": item.get("server")}
             for item in items if item["type"] == "mcp_tool_call"
         ]
-        record["calls"] = (
-            [json.loads(line) for line in trace.read_text(encoding="utf-8").splitlines()]
-            if trace.exists() else []
-        )
+        try:
+            lines = trace.read_text(encoding="utf-8").split("\n") if trace.exists() else []
+            calls = [json.loads(line) for line in lines if line.strip()]
+        except (OSError, ValueError, RecursionError):
+            return {**record, "status": "invalid_trace"}
+        if any(not isinstance(call, dict) or not isinstance(call.get("tool"), str)
+               or not isinstance(call.get("args"), dict) or ("result" in call) == ("error" in call)
+               for call in calls):
+            return {**record, "status": "invalid_trace"}
+        record["calls"] = calls
         messages = [i["text"] for i in items if i["type"] == "agent_message"]
         turns = [e for e in events if e.get("type") == "turn.completed"]
         if any(i["type"] not in {"agent_message", "reasoning", "mcp_tool_call"} for i in items):
