@@ -7,6 +7,7 @@ import argparse
 import csv
 import json
 import math
+from fractions import Fraction
 from pathlib import Path
 import sys
 
@@ -141,10 +142,13 @@ def classify(score: float, effort: float) -> str:
 
 def roadmap(features: list[dict[str, object]], capacity: float) -> list[dict[str, object]]:
     selected = []
-    used = 0.0
+    # Compare normalized decimal efforts exactly, without a tolerance that
+    # might admit a genuinely over-budget row.
+    limit = Fraction(str(capacity))
+    used = Fraction(0)
     for feature in features:
-        effort = float(feature["effort"])
-        if used + effort <= capacity:
+        effort = Fraction(str(feature["effort"]))
+        if used + effort <= limit:
             selected.append(feature)
             used += effort
     return selected
@@ -198,6 +202,8 @@ def main() -> int:
         return 0
 
     try:
+        if not math.isfinite(args.capacity):
+            raise ValueError("capacity must be finite")
         features = read_features(Path(args.input))
     except (OSError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
