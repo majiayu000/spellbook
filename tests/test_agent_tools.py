@@ -112,6 +112,18 @@ def test_incomplete_and_duplicate_conditions(tmp_path):
             score(path)
 
 
+@pytest.mark.parametrize("separator", ["\u0085", "\u2028", "\u2029"])
+def test_unicode_separators_inside_answers_do_not_split_trace_records(tmp_path, separator):
+    rows = [trace("plan-a", [], arm=arm) for arm in ("request", "checklist", "skill")]
+    # The collector writes UTF-8 JSONL without ASCII escaping. A wrong answer
+    # must still be scored as one observation, leaving the other two intact.
+    rows[0]["answer"] = json.dumps({"items": [f"a{separator}b"]}, ensure_ascii=False)
+    rows[0]["answer_sha256"] = digest(rows[0]["answer"])
+    path = tmp_path / "observations.jsonl"
+    path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+    assert [r["answer"] for r in score(path)] == [False, True, True]
+
+
 def test_raw_recovery_is_verified_but_does_not_claim_script_execution():
     task = scenario("chart-a")
     draft = expected(task)
