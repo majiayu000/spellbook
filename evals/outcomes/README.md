@@ -49,6 +49,8 @@ Use the request, short checklist and skill arms together when interpreting chang
 
 ## Blind visual review
 
+Blind export verifies each screenshot against the digest recorded at capture. Older browser scores still work with `summarize`, but cannot verify images. For missing digests, failed captures or changed images, rerun the browser step on a fresh copy of the reviewed responses. No new model calls are needed.
+
 For a run with complete HTML trios, prepare a fresh review directory.
 
 ```sh

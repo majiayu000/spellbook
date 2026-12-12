@@ -57,7 +57,7 @@ def check_json(task: str, raw: str) -> list[str]:
     return [name for name, passed in checks.items() if not passed]
 
 
-def summarize(root: Path) -> list[dict]:
+def summarize(root: Path, *, include_screenshot_hashes: bool = False) -> list[dict]:
     cases = {c["id"]: c for c in json.loads((HERE / "cases.json").read_text())}
     path = root / "browser" / "scores.json"
     scores = json.loads(path.read_text()) if path.exists() else []
@@ -83,6 +83,8 @@ def summarize(root: Path) -> list[dict]:
                 if any(s["output_sha256"] != r["output_sha256"] for s in views):
                     raise ValueError(f"stale browser result: {key}")
                 r["check_failures"] = {str(s["width"]): s["failures"] for s in views}
+                if include_screenshot_hashes:
+                    r["screenshot_sha256"] = {s["width"]: s.get("screenshot_sha256") for s in views}
             else:
                 r["check_failures"] = {"json": check_json(case["id"], answer)}
         results.append(r)
