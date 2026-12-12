@@ -141,3 +141,32 @@ def test_nonfinite_capacity_returns_clean_error(tmp_path: Path, capacity: str) -
     assert result.stdout == ""
     assert "error:" in result.stderr
     assert "Traceback" not in result.stderr
+
+
+@pytest.mark.parametrize(("reach", "impact", "confidence", "effort", "expected"), [
+    ("5139", "3", "94%", "0.80", 18114.98),
+    ("7042", "3", "71%", "1.12", 13392.38),
+    ("107", "0.025", "high", "m", 2.68),
+    ("537", "0.005", "high", "m", 2.68),
+])
+def test_score_rounds_decimal_half_to_even(tmp_path, reach, impact, confidence, effort, expected):
+    result = run_cli(tmp_path, [
+        dict(VALID_ROW, reach=reach, impact=impact, confidence=confidence, effort=effort)
+    ], capacity="2")
+    assert result.returncode == 0, result.stderr
+    payload = json.loads(result.stdout)
+    assert payload["features"][0]["rice_score"] == expected
+    assert payload["roadmap"][0]["rice_score"] == expected
+
+
+def test_score_ties_preserve_input_order_and_do_not_sort_by_display(tmp_path):
+    result = run_cli(tmp_path, [
+        dict(VALID_ROW, name="Lower", reach="3", impact="0.999", confidence="high", effort="1"),
+        dict(VALID_ROW, name="First", reach="3", impact="1", confidence="high", effort="1"),
+        dict(VALID_ROW, name="Second", reach="3", impact="0.1", confidence="high", effort="0.1"),
+    ])
+    assert result.returncode == 0, result.stderr
+    payload = json.loads(result.stdout)
+    assert [row["rice_score"] for row in payload["features"]] == [3, 3, 3]
+    assert [row["name"] for row in payload["features"]] == ["First", "Second", "Lower"]
+    assert [row["name"] for row in payload["roadmap"]] == ["First"]
