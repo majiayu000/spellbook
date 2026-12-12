@@ -2,6 +2,7 @@
 
 import json
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -38,6 +39,49 @@ def test_cli_exit_alone_is_insufficient(events, status, tmp_path, monkeypatch):
     assert result["status"] == status
     assert result["cost"] is None
     assert result.get("usage") is None
+
+
+@pytest.mark.parametrize(("failure", "status"), [
+    ("private diagnostic", "invalid_event"),
+    ("[]", "invalid_event"),
+    ("{}", "invalid_event"),
+    ('{"type":"item.started"}', "invalid_event"),
+    (b"\xff", "unreadable_output"),
+    ('{"type":"item.started","item":[]}', "invalid_event"),
+    ('{"type":"item.completed","item":{"type":[]}}', "invalid_event"),
+    (OSError("private diagnostic"), "launch_error"),
+    (UnicodeDecodeError("utf-8", b"\xff", 0, 1, "bad byte"), "invalid_event"),
+    (subprocess.TimeoutExpired("fake", 180), "timeout"),
+])
+def test_failed_attempt_does_not_abort_or_score_the_comparison(failure, status, tmp_path, monkeypatch):
+    dest = tmp_path / "results"
+    attempts = []
+
+    def fake_cli(command, **kwargs):
+        attempts.append(kwargs["input"])
+        events = '{"type":"turn.completed"}'
+        answer = b"{}"
+        if len(attempts) == 2:
+            if isinstance(failure, Exception):
+                raise failure
+            if isinstance(failure, bytes):
+                answer = failure
+            else:
+                events += "\n" + failure
+        Path(command[command.index("--output-last-message") + 1]).write_bytes(answer)
+        return subprocess.CompletedProcess(command, 0, events, "")
+
+    monkeypatch.setattr(run.subprocess, "run", fake_cli)
+    monkeypatch.setattr("sys.argv", ["run", "--model", "fake", "--case", "discovery", "--out", str(dest)])
+    assert run.main() == 1
+    assert len(attempts) == len(set(attempts)) == 3
+    assert "private diagnostic" not in (dest / "results.jsonl").read_text(encoding="utf-8")
+    rows = summarize.summarize(dest)
+    assert [row["status"] for row in rows] == ["ok", status, "ok"]
+    assert rows[1]["seconds"] >= 0
+    assert rows[1]["cost"] is None
+    assert "check_failures" not in rows[1]
+    assert "output_sha256" not in rows[1]
 
 
 def test_summarize_rejects_partial_mixed_and_changed_outputs(tmp_path):

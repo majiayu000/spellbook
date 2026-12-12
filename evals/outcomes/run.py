@@ -49,19 +49,42 @@ def measure(text: str, model: str, output: Path) -> dict:
         try:
             run = subprocess.run(command, cwd=cwd, input=text, text=True, capture_output=True, timeout=180)
         except subprocess.TimeoutExpired:
-            return {**result, "status": "timeout"}
-        result["seconds"] = round(time.monotonic() - start, 2)
+            result["status"] = "timeout"
+            return result
+        except OSError:
+            result["status"] = "launch_error"
+            return result
+        except UnicodeDecodeError:
+            result["status"] = "invalid_event"
+            return result
+        finally:
+            result["seconds"] = round(time.monotonic() - start, 2)
     if run.returncode:
         return {**result, "status": "cli_error", "exit_code": run.returncode}
-    events = [json.loads(line) for line in run.stdout.splitlines() if line.strip()]
-    for event in events:
-        item = event.get("item", {})
-        if item and item.get("type") not in {"agent_message", "reasoning"}:
-            return {**result, "status": "unexpected_item", "kind": item.get("type")}
-    completed = [e for e in events if e.get("type") == "turn.completed"]
+    completed = []
+    for line in run.stdout.split("\n"):
+        if not line.strip():
+            continue
+        try:
+            event = json.loads(line)
+        except (ValueError, RecursionError):
+            return {**result, "status": "invalid_event"}
+        if not isinstance(event, dict) or not isinstance(event.get("type"), str):
+            return {**result, "status": "invalid_event"}
+        if "item" in event or event["type"].startswith("item."):
+            item = event.get("item")
+            if not isinstance(item, dict) or not isinstance(item.get("type"), str):
+                return {**result, "status": "invalid_event"}
+            if item["type"] not in {"agent_message", "reasoning"}:
+                return {**result, "status": "unexpected_item", "kind": item["type"]}
+        if event["type"] == "turn.completed":
+            completed.append(event)
     if len(completed) != 1 or not output.is_file():
         return {**result, "status": "incomplete"}
-    answer = output.read_text(encoding="utf-8")
+    try:
+        answer = output.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return {**result, "status": "unreadable_output"}
     if not answer.strip():
         return {**result, "status": "empty"}
     return {**result, "status": "ok", "usage": completed[0].get("usage"),
