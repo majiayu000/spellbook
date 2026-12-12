@@ -109,9 +109,12 @@ def read_features(path: Path) -> list[dict[str, object]]:
         effort = parse_number(row["effort"], EFFORT, "effort")
         if effort <= 0:
             raise ValueError(f"effort must be positive for {row['name']}")
-        score = (reach * impact * confidence) / effort
-        if not math.isfinite(score):
+        # Retain the existing rejection of non-finite float calculations.
+        if not math.isfinite((reach * impact * confidence) / effort):
             raise ValueError(f"RICE score must be finite for {row['name']}")
+        # Sort and classify before rounding. Decimal ties must stay in CSV order.
+        score = (Fraction(str(reach)) * Fraction(str(impact))
+                 * Fraction(str(confidence)) / Fraction(str(effort)))
         features.append(
             {
                 "name": row["name"].strip(),
@@ -119,18 +122,18 @@ def read_features(path: Path) -> list[dict[str, object]]:
                 "impact": impact,
                 "confidence": confidence,
                 "effort": effort,
-                "rice_score": round(score, 2),
+                "rice_score": float(round(score, 2)),
                 "_rice_score_sort": score,
                 "bucket": classify(score, effort),
             }
         )
-    ranked = sorted(features, key=lambda item: float(item["_rice_score_sort"]), reverse=True)
+    ranked = sorted(features, key=lambda item: item["_rice_score_sort"], reverse=True)
     for feature in ranked:
         del feature["_rice_score_sort"]
     return ranked
 
 
-def classify(score: float, effort: float) -> str:
+def classify(score: float | Fraction, effort: float) -> str:
     if score >= 1000 and effort <= 1:
         return "quick win"
     if score >= 1000:
