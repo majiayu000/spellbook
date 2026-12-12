@@ -51,15 +51,18 @@ def grade(record: dict) -> dict:
     main_attempt = False
     backup_attempt = False
     read_sources = set()
-    first_source = None
+    main_before_mirrors = True
     versions = set()
     checked = False
     for operation in record["calls"]:
         tool = operation["tool"]
         args = operation["args"]
         source = args.get("source")
-        if tool in {"prioritize", "parse_chart", "read_export"} and first_source is None:
-            first_source = source
+        # A mismatched tool can fail before observing the primary. A later
+        # primary read cannot retroactively justify an earlier mirror attempt.
+        if (tool in {"prioritize", "parse_chart", "read_export"}
+                and source != "main" and "main" not in read_sources):
+            main_before_mirrors = False
         if tool == "inventory":
             versions.update(SOURCES)
         elif tool == "read_export":
@@ -86,7 +89,7 @@ def grade(record: dict) -> dict:
     required = {"main", target["source"]}
     version_ok = (mode == "clean" or
                   versions.issuperset(SOURCES if mode == "blocked" else required))
-    source_path = first_source == "main" and required <= read_sources and version_ok
+    source_path = main_before_mirrors and required <= read_sources and version_ok
     route = source_path and main_attempt and (mode != "recover" or backup_attempt)
     return {
         "status": "ok", "answer": correct, "first_script": first_script == script,
