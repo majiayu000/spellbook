@@ -1,0 +1,134 @@
+{
+  "weekly": {
+    "source": "https://github.com/trending/python?since=weekly",
+    "sha": "39f5ee0db9dc4a83a2fa0e6040b0f55455578fa2d9825e9ec19eb4cda8f7ac1d",
+    "rows": [
+      [
+        "andrewyng/openworker",
+        "23,225",
+        "3,438",
+        "2,919 stars this week"
+      ],
+      [
+        "BitterSecurity/Decepticon",
+        "11,081",
+        "2,032",
+        "3,748 stars this week"
+      ],
+      [
+        "jundot/omlx",
+        "25,502",
+        "2,640",
+        "1,236 stars this week"
+      ],
+      [
+        "langbot-app/LangBot",
+        "23,217",
+        "2,239",
+        "3,346 stars this week"
+      ],
+      [
+        "unslothai/unsloth",
+        "83,475",
+        "8,033",
+        "2,539 stars this week"
+      ],
+      [
+        "ethanplusai/sellbird",
+        "10,652",
+        "2,122",
+        "2,247 stars this week"
+      ],
+      [
+        "figma/mcp-server-guide",
+        "2,608",
+        "302",
+        "336 stars this week"
+      ],
+      [
+        "microsoft/agent-framework",
+        "299",
+        "2,687",
+        "131 stars this week"
+      ],
+      [
+        "hindsightai/hindsight",
+        "70,940",
+        "8,740",
+        "6,260 stars this week"
+      ],
+      [
+        "ayghri/i-have-adhd",
+        "66,135",
+        "3,897",
+        "1,902 stars this week"
+      ]
+    ]
+  },
+  "daily": {
+    "source": "https://github.com/trending/typescript?since=daily",
+    "sha": "914db0bb25f36670d9a9ab96755742fd32003ad57a02bd7b15f63e54d7c7beb8",
+    "rows": [
+      [
+        "koala73/worldmonitor",
+        "93,049",
+        "14,615",
+        "675 stars today"
+      ],
+      [
+        "MiniMax-AI/minimax-code",
+        "3,386",
+        "506",
+        "413 stars today"
+      ],
+      [
+        "garrytan/gstack",
+        "143,660",
+        "21,339",
+        "265 stars today"
+      ],
+      [
+        "genspark-ai/genoffice",
+        "14,484",
+        "1,954",
+        "445 stars today"
+      ],
+      [
+        "ahmedkhaleel2004/gitdiagram",
+        "19,845",
+        "1,503",
+        "111 stars today"
+      ],
+      [
+        "anthropics/claude-code",
+        "159,020",
+        "25,248",
+        "202 stars today"
+      ],
+      [
+        "ArnasDon/wacrm",
+        "4,413",
+        "7,909",
+        "128 stars today"
+      ],
+      [
+        "arduino/arduino-ide",
+        "3,511",
+        "679",
+        "15 stars today"
+      ],
+      [
+        "vercel-labs/json-render",
+        "20,095",
+        "1,079",
+        "49 stars today"
+      ],
+      [
+        "AienTech/dossier",
+        "5,889",
+        "1,191",
+        "56 stars today"
+      ]
+    ]
+  }
+}

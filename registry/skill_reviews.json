@@ -23,8 +23,8 @@
   },
   "github-trending": {
     "tier": "Experimental",
-    "note": "All three versions handled the missing weekly gain correctly. This was a fixed dataset. The pilot did not run the live scraper.",
-    "evidence": ["evals/outcomes/pilot-2026-12-12.md"]
+    "note": "The scraper matched 20 names and period gains in two live checks. The separate model comparison used frozen HTML. It did not test automatic tool selection.",
+    "evidence": ["evals/outcomes/pilot-2026-12-12.md", "evals/workflows/report-2026-12-12.md"]
   },
   "golang-web": {"tier": "Reference", "note": "Go web application structure and project templates."},
   "harmonyos-app": {"tier": "Reference", "note": "ArkTS, ArkUI and Stage model guidance with a project template."},
@@ -35,6 +35,11 @@
     "tier": "Experimental",
     "note": "All three versions identified the same first-run problem in five simulated sessions. No real interviews were conducted.",
     "evidence": ["evals/outcomes/pilot-2026-12-12.md"]
+  },
+  "product-manager-toolkit": {
+    "tier": "Experimental",
+    "note": "The RICE script matched an independent decimal check on 1,000 synthetic rows. The shorter model tasks tied. Estimates and product judgment were outside the test.",
+    "evidence": ["evals/workflows/report-2026-12-12.md"]
   },
   "product-ux-expert": {"tier": "Reference", "note": "Interaction design and UX review guidance."},
   "python-project": {"tier": "Reference", "note": "Python project architecture and starter templates."},
