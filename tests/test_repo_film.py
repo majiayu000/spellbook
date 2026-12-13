@@ -65,9 +65,9 @@ class RepoFilmTests(unittest.TestCase):
         self.env.update(GIT_AUTHOR_DATE=date, GIT_COMMITTER_DATE=date)
         self.git("merge", "-q", "--no-ff", branch, "-m", f"Merge branch '{branch}'")
 
-    def lanes(self):
+    def lanes(self, *args):
         done = subprocess.run([sys.executable, str(LANES), str(self.repo), "--since", "2026-01-01",
-                               "--until", "2027-01-01", "--branch", "main"],
+                               "--until", "2027-01-01", "--branch", "main", *args],
                               env=self.env, capture_output=True, text=True, check=True)
         return json.loads(done.stdout)
 
@@ -88,6 +88,42 @@ class RepoFilmTests(unittest.TestCase):
         self.assertGreater(len(set(beats)), len(beats) // 2)  # not all at once
         self.assertGreater(b["head"][1], b["head"][0])        # the camera follows the head
         return beats
+
+    def test_max_keeps_newest_commits_across_interleaved_branches(self):
+        self.commit("feat: base")
+        self.git("checkout", "-q", "-b", "side")
+        self.commit("feat: side old")
+        self.git("checkout", "-q", "main")
+        self.commit("feat: main old")
+        self.git("checkout", "-q", "side")
+        self.commit("feat: side new")
+        # A cherry-picked change can have an older author date than the visible history.
+        self.git("commit", "-q", "--amend", "--no-edit", "--date=2025-01-01T00:00:00")
+        self.git("checkout", "-q", "main")
+        self.commit("feat: main new")
+
+        night = self.lanes("--max", "2")
+        self.assertEqual([c["label"] for c in night["commits"]], ["side new", "main new"])
+        self.assertEqual([c["lane"] for c in night["commits"]], [1, 0])
+        self.assertEqual([c["p"] for c in night["commits"]], [[], []])
+
+    def test_max_breaks_equal_timestamps_in_topological_order(self):
+        self.commit("feat: base")
+        # Reuse the same committer date for all three commits.
+        self.git("commit", "-q", "--allow-empty", "-m", "feat: middle")
+        self.git("commit", "-q", "--allow-empty", "-m", "feat: tip")
+        commits = self.lanes("--max", "2")["commits"]
+        self.assertEqual([c["label"] for c in commits], ["middle", "tip"])
+        self.assertEqual([c["p"] for c in commits], [[], [0]])
+
+    def test_nonpositive_max_is_rejected(self):
+        self.commit("feat: base")
+        for limit in ("0", "-1"):
+            with self.subTest(limit=limit):
+                with self.assertRaises(subprocess.CalledProcessError) as error:
+                    self.lanes("--max", limit)
+                self.assertEqual(error.exception.returncode, 2)
+                self.assertIn("--max", error.exception.stderr)
 
     def test_stash_and_notes_are_not_branches(self):
         self.commit("feat: one")
