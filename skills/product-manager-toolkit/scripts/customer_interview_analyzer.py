@@ -30,6 +30,10 @@ NEGATED_REQUEST_PATTERNS = (
     r"\b(not|isn['’]t|is not|wasn['’]t|was not)\s+(needed|required|a priority)\b",
 )
 
+# A short label like "Alex:" or "Customer 2:" can start another speaker's
+# turn. A URL or time of day in the follow-up isn't a change of speaker.
+SPEAKER_LABEL = re.compile(r"^([\w-]+(?:[ \t]+[\w-]+)?)\s*[:：](?!//)")
+
 INTERVIEWER_PROMPT_PATTERNS = (
     r"^\s*(could you|can you|would you)\s+(tell|describe|explain|share|walk)\b",
     r"^\s*(what|how|why|when|where|do you|are you|have you)\b",
@@ -65,6 +69,21 @@ NEGATIVE = {
 def sentences(text: str) -> list[str]:
     parts = re.split(r"(?<=[.!?。！？])\s+|\n+", text.strip())
     return [part.strip() for part in parts if part.strip()]
+
+
+def customer_sentences(text: str) -> list[str]:
+    # Only an explicit interviewer label excludes a turn. A new line or a
+    # short speaker label at a sentence boundary starts a fresh turn.
+    items = []
+    for line in text.split("\n"):
+        interviewer = False
+        for item in sentences(line):
+            label = SPEAKER_LABEL.match(item.lstrip("\ufeff \t"))
+            if label and label.group(1)[0].isalpha():
+                interviewer = label.group(1).casefold() == "interviewer"
+            if not interviewer:
+                items.append(item)
+    return items
 
 
 def matching_sentences(items: list[str], patterns: tuple[str, ...]) -> list[str]:
@@ -140,7 +159,7 @@ def themes(items: list[str]) -> list[dict[str, object]]:
 
 
 def analyze_interview(text: str) -> dict[str, object]:
-    items = sentences(text)
+    items = customer_sentences(text)
     pain_points = matching_sentences(items, PAIN_PATTERNS)
     requests = request_sentences(items)
     jobs = matching_sentences(items, JOB_PATTERNS)
@@ -153,7 +172,7 @@ def analyze_interview(text: str) -> dict[str, object]:
             "feature_request_count": len(requests),
             "job_statement_count": len(jobs),
             "competitor_mention_count": len(competitors),
-            "sentiment": sentiment(text),
+            "sentiment": sentiment(" ".join(items)),
         },
         "pain_points": pain_points,
         "pain_point_findings": pain_findings(pain_points),
