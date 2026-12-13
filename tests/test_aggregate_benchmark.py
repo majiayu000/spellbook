@@ -27,9 +27,9 @@ class BenchmarkTokenTests(unittest.TestCase):
         self.root = Path(self.temp.name)
 
     def write_run(self, config="with_skill", number=1, timing=None,
-                  grading_timing=None, legacy=False):
+                  grading_timing=None, legacy=False, eval_id=1):
         root = self.root / "runs" if legacy else self.root
-        run = root / "eval-1" / config / f"run-{number}"
+        run = root / f"eval-{eval_id}" / config / f"run-{number}"
         run.mkdir(parents=True)
         grading = {
             "summary": {"passed": 1, "failed": 0, "total": 1, "pass_rate": 1.0},
@@ -136,6 +136,48 @@ class BenchmarkTokenTests(unittest.TestCase):
         self.assertIn("| Tokens | N/A | N/A | N/A |",
                       (self.root / "benchmark.md").read_text(encoding="utf-8"))
         self.assertIn("Generated:", completed.stdout)
+
+    def test_cli_reports_loaded_runs_per_eval_not_totals_or_run_numbers(self):
+        for eval_id in (1, 2):
+            for config in ("with_skill", "without_skill"):
+                for number in (1, 4):
+                    self.write_run(config=config, number=number, legacy=True, eval_id=eval_id)
+        subprocess.run([sys.executable, str(SCRIPT), str(self.root)],
+                       capture_output=True, text=True, check=True)
+        report = json.loads((self.root / "benchmark.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(report["runs"]), 8)
+        self.assertEqual(report["metadata"]["runs_per_configuration"], 2)
+        self.assertIn("2 runs each per configuration",
+                      (self.root / "benchmark.md").read_text(encoding="utf-8"))
+
+    def test_count_ignores_skipped_grading_files(self):
+        self.write_run()
+        bad = self.write_run(number=2)
+        (bad / "grading.json").write_text("{", encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()):
+            report = self.benchmark()
+        self.assertEqual(report["metadata"]["runs_per_configuration"], 1)
+        self.assertIn("1 run each per configuration", aggregate.generate_markdown(report))
+
+    def test_missing_eval_config_pair_is_not_a_uniform_sample(self):
+        self.write_run()
+        self.write_run(config="without_skill", eval_id=2)
+        report = self.benchmark()
+        self.assertIsNone(report["metadata"]["runs_per_configuration"])
+        self.assertIn("run counts vary; 2 loaded in total", aggregate.generate_markdown(report))
+
+    def test_uneven_and_empty_samples_have_no_common_count(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            empty = self.benchmark()
+        self.assertIsNone(empty["metadata"]["runs_per_configuration"])
+        self.assertIn("no loaded runs", aggregate.generate_markdown(empty))
+
+        self.write_run()
+        self.write_run(number=2)
+        self.write_run(config="without_skill")
+        report = self.benchmark()
+        self.assertIsNone(report["metadata"]["runs_per_configuration"])
+        self.assertIn("run counts vary; 3 loaded in total", aggregate.generate_markdown(report))
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is needed to exercise the viewer")
     def test_viewer_renders_unknown_and_measured_zero_tokens(self):

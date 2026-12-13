@@ -38,6 +38,7 @@ import argparse
 import json
 import math
 import sys
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -269,6 +270,14 @@ def generate_benchmark(benchmark_dir: Path, skill_name: str = "", skill_path: st
         for r in config
     ))
 
+    # Only report a common count if every eval/configuration pair is present.
+    # Equal configuration totals alone can hide missing or uneven evals.
+    run_counts = Counter((r["eval_id"], r["configuration"]) for r in runs)
+    counts = set(run_counts.values())
+    runs_per_configuration = None
+    if len(run_counts) == len(eval_ids) * len(results) and len(counts) == 1:
+        runs_per_configuration = counts.pop()
+
     benchmark = {
         "metadata": {
             "skill_name": skill_name or "<skill-name>",
@@ -277,7 +286,7 @@ def generate_benchmark(benchmark_dir: Path, skill_name: str = "", skill_path: st
             "analyzer_model": "<model-name>",
             "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "evals_run": eval_ids,
-            "runs_per_configuration": 3
+            "runs_per_configuration": runs_per_configuration
         },
         "runs": runs,
         "run_summary": run_summary,
@@ -299,12 +308,21 @@ def generate_markdown(benchmark: dict) -> str:
     label_a = config_a.replace("_", " ").title()
     label_b = config_b.replace("_", " ").title()
 
+    count = metadata["runs_per_configuration"]
+    if count is not None:
+        unit = "run" if count == 1 else "runs"
+        sample_size = f"{count} {unit} each per configuration"
+    elif benchmark["runs"]:
+        sample_size = f"run counts vary; {len(benchmark['runs'])} loaded in total"
+    else:
+        sample_size = "no loaded runs"
+
     lines = [
         f"# Skill Benchmark: {metadata['skill_name']}",
         "",
         f"**Model**: {metadata['executor_model']}",
         f"**Date**: {metadata['timestamp']}",
-        f"**Evals**: {', '.join(map(str, metadata['evals_run']))} ({metadata['runs_per_configuration']} runs each per configuration)",
+        f"**Evals**: {', '.join(map(str, metadata['evals_run'])) or '—'} ({sample_size})",
         "",
         "## Summary",
         "",
