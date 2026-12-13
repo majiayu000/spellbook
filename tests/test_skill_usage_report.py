@@ -7,10 +7,13 @@ script's pre-filter substrings and ripgrep patterns expect no spaces.
 
 import importlib.util
 import json
+import shutil
+import subprocess
 import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 REPORT_SCRIPT = ROOT / "skills" / "skill-usage-stats" / "scripts" / "skill_usage_report.py"
@@ -166,6 +169,47 @@ class CodexParseTests(unittest.TestCase):
 
 
 class CollectTests(unittest.TestCase):
+    def test_rg_preserves_unicode_separators_inside_jsonl_matches(self):
+        # Test the wire format even on runners without ripgrep.
+        records = []
+        expected = []
+        for i, sep in enumerate(("\u0085", "\u2028", "\u2029")):
+            path = f"project{sep}name/{i}.jsonl"
+            line = claude_line(f"skill-{i}").replace("/p/proj1", f"/p/a{sep}b")
+            expected.append((Path(path), line))
+            records.append(json.dumps({
+                "type": "match", "data": {"path": {"text": path}, "lines": {"text": line + "\n"}},
+            }, ensure_ascii=False))
+        result = subprocess.CompletedProcess(["rg"], 0, "\n".join(records) + "\n", "")
+        with patch.object(sur.shutil, "which", return_value="rg"), \
+                patch.object(sur.subprocess, "run", return_value=result):
+            self.assertEqual(list(sur._run_rg(sur.CLAUDE_PRE_GREP, Path("projects"))), expected)
+
+    def test_rg_counts_only_jsonl_matches(self):
+        records = [json.dumps({
+            "type": "match",
+            "data": {"path": {"text": name}, "lines": {"text": "result\n"}},
+        }) for name in ("project/real.jsonl", "project/old.jsonl.bak", "project/log.txt")]
+        result = subprocess.CompletedProcess(["rg"], 0, "\n".join(records) + "\n", "")
+        with patch.object(sur.shutil, "which", return_value="rg"), \
+                patch.object(sur.subprocess, "run", return_value=result):
+            self.assertEqual(list(sur._run_rg("result", Path("projects"))),
+                             [(Path("project/real.jsonl"), "result")])
+
+    @unittest.skipUnless(shutil.which("rg"), "requires ripgrep")
+    def test_rg_ignores_non_jsonl_copies_without_unignoring_logs(self):
+        with TemporaryDirectory() as t:
+            root = Path(t)
+            projects = root / "projects"
+            projects.mkdir()
+            (projects / ".ignore").write_text("ignored.jsonl\n", encoding="utf-8")
+            for name in ("real.jsonl", "old.jsonl.bak", "ignored.jsonl", ".hidden.jsonl"):
+                (projects / name).write_text(claude_line(name) + "\n", encoding="utf-8")
+            with patch.dict("os.environ", {"RIPGREP_CONFIG_PATH": ""}):
+                hits, failures, _ = sur.collect_claude(root)
+            self.assertEqual([hit.skill for hit in hits], ["real.jsonl"])
+            self.assertEqual(failures, 0)
+
     def test_collect_claude_counts_all_hits(self):
         with TemporaryDirectory() as t:
             proj = Path(t) / "projects" / "proj1"

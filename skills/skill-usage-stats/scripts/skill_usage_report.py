@@ -338,7 +338,11 @@ def _run_rg(pattern: str, root: Path, *, no_rg: bool = False) -> Iterator[tuple[
         sys.stderr.write(f"[warn] rg failed (rc={proc.returncode}); using Python scan\n")
         yield from _python_fallback(pattern, root)
         return
-    for raw in proc.stdout.splitlines():
+    # ripgrep writes one JSON event per LF. U+0085/U+2028/U+2029 inside a
+    # path or transcript are payload, not additional records.
+    for raw in proc.stdout.split("\n"):
+        if not raw:
+            continue
         try:
             event = json.loads(raw)
         except (json.JSONDecodeError, ValueError):
@@ -349,7 +353,11 @@ def _run_rg(pattern: str, root: Path, *, no_rg: bool = False) -> Iterator[tuple[
         path_text = (data.get("path") or {}).get("text")
         line_text = (data.get("lines") or {}).get("text")
         if path_text and line_text is not None:
-            yield Path(path_text), line_text.rstrip("\n")
+            # Match the fallback's file type without changing rg's traversal:
+            # positive globs and type filters can otherwise include hidden files.
+            path = Path(path_text)
+            if path.match("*.jsonl"):
+                yield path, line_text.rstrip("\n")
 
 
 def _count_scanned_files(root: Path) -> int:
