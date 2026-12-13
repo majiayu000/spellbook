@@ -75,7 +75,10 @@ LABELS: dict[str, dict[str, str]] = {
         "table_zombie_more": "...and {n} more (see Markdown report for the full list).",
         "report_title": "# Skill Usage Evidence Report",
         "generated_range": "Generated: {gen} | Range: {rng}",
-        "sources": "Sources: Claude ({cdir}, {cf} files) + Codex ({xdir}, {xf} files)",
+        "sources": "Sources: Claude ({claude}) + Codex ({codex})",
+        "source_files": "{directory}, files: {count}",
+        "source_custom": "custom directory",
+        "source_disabled": "disabled",
         "summary": "Installed: {inst} | With evidence: {used} | No local evidence: {none}",
         "codex_mode_line": "Codex counting: {mode} | Parse failures: {fail}",
         "overview": "## Overview",
@@ -115,7 +118,10 @@ LABELS: dict[str, dict[str, str]] = {
         "table_zombie_more": "……还有 {n} 个（完整列表见 Markdown 报告）。",
         "report_title": "# Skill 使用证据报告",
         "generated_range": "生成时间：{gen} | 范围：{rng}",
-        "sources": "数据来源：Claude（{cdir}，{cf} 个文件）+ Codex（{xdir}，{xf} 个文件）",
+        "sources": "数据来源：Claude（{claude}）+ Codex（{codex}）",
+        "source_files": "{directory}，{count} 个文件",
+        "source_custom": "自定义目录",
+        "source_disabled": "已禁用",
         "summary": "已安装：{inst} | 有证据：{used} | 无本地证据：{none}",
         "codex_mode_line": "Codex 口径：{mode} | 解析失败：{fail}",
         "overview": "## 概览",
@@ -576,8 +582,23 @@ def _range_str(agg: AggResult) -> str:
     return f"{agg.earliest[:10]} → {agg.latest[:10]}" if agg.latest else agg.earliest[:10]
 
 
-def render_markdown(agg: AggResult, top: int, lang: str = "zh") -> str:
+def render_markdown(
+    agg: AggResult,
+    top: int,
+    lang: str = "zh",
+    *,
+    claude_dir: Path | None = CLAUDE_DIR_DEFAULT,
+    codex_dir: Path | None = CODEX_DIR_DEFAULT,
+) -> str:
     L = LABELS[lang]
+
+    def source(directory: Path | None, default: Path, count: int) -> str:
+        if directory is None:
+            return L["source_disabled"]
+        # Only the known default has a public label; never interpolate a custom path.
+        label = f"~/{default.name}" if directory == default else L["source_custom"]
+        return L["source_files"].format(directory=label, count=count)
+
     distinct = len(agg.stats)
     installed_with_evidence = len(agg.installed & set(agg.stats))
     no_evidence = sorted(agg.installed - set(agg.stats))
@@ -588,8 +609,10 @@ def render_markdown(agg: AggResult, top: int, lang: str = "zh") -> str:
     lines = [
         L["report_title"], "",
         L["generated_range"].format(gen=agg.generated_at, rng=_range_str(agg)),
-        L["sources"].format(cdir=CLAUDE_DIR_DEFAULT, cf=agg.claude_files_scanned,
-                            xdir=CODEX_DIR_DEFAULT, xf=agg.codex_files_scanned),
+        L["sources"].format(
+            claude=source(claude_dir, CLAUDE_DIR_DEFAULT, agg.claude_files_scanned),
+            codex=source(codex_dir, CODEX_DIR_DEFAULT, agg.codex_files_scanned),
+        ),
         L["summary"].format(inst=len(agg.installed), used=installed_with_evidence, none=len(no_evidence)),
         L["codex_mode_line"].format(mode=agg.codex_mode, fail=agg.parse_failures),
         "",
@@ -770,7 +793,11 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     table = render_table(agg, args.top, args.lang)
-    markdown = render_markdown(agg, args.top, args.lang)
+    markdown = render_markdown(
+        agg, args.top, args.lang,
+        claude_dir=None if args.no_claude else args.claude_dir,
+        codex_dir=None if args.no_codex else args.codex_dir,
+    )
 
     out_to_stdout = args.out == "-"
     if out_to_stdout:

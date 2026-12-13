@@ -6,6 +6,7 @@ script's pre-filter substrings and ripgrep patterns expect no spaces.
 """
 
 import importlib.util
+import io
 import json
 import shutil
 import subprocess
@@ -360,6 +361,29 @@ class RenderTests(unittest.TestCase):
         for section in ["# Skill Usage Evidence Report", "## Overview", "## Top Skills",
                         "## Skills with No Local Evidence", "## Monthly Trend", "## Top Projects", "## Caveats"]:
             self.assertIn(section, md)
+
+    def test_markdown_sources_use_generic_default_labels_even_with_zero_files(self):
+        md = sur.render_markdown(self._agg(), 10, "en")
+        self.assertIn("Sources: Claude (~/.claude, files: 0) + Codex (~/.codex, files: 0)", md)
+
+    def test_cli_markdown_sources_distinguish_custom_and_disabled(self):
+        with TemporaryDirectory() as t:
+            root = Path(t)
+            claude = root / "claude-archive"
+            codex = root / "codex-archive"
+            (claude / "projects").mkdir(parents=True)
+            (claude / "projects" / "s.jsonl").write_text(claude_line("a") + "\n", encoding="utf-8")
+            write_codex_rollout(codex / "sessions", codex_func_call("b") + "\n")
+            args = ["--claude-dir", str(claude), "--codex-dir", str(codex),
+                    "--installed-dirs", str(root), "--no-rg", "--quiet", "--out", "-"]
+            for lang, flags, expected in [
+                ("en", ["--no-codex"], "Sources: Claude (custom directory, files: 1) + Codex (disabled)"),
+                ("zh", ["--no-claude"], "数据来源：Claude（已禁用）+ Codex（自定义目录，1 个文件）"),
+                ("en", ["--no-codex", "--no-claude"], "Sources: Claude (disabled) + Codex (disabled)"),
+            ]:
+                with self.subTest(lang=lang, flags=flags), patch("sys.stdout", new_callable=io.StringIO) as out:
+                    self.assertEqual(sur.main([*args, "--lang", lang, *flags]), 0)
+                    self.assertIn(expected, out.getvalue().splitlines())
 
     def test_markdown_lists_zombie(self):
         self.assertIn("`zombie`", sur.render_markdown(self._agg(), 10))
