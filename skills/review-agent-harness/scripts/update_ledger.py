@@ -67,11 +67,21 @@ def load_resolution_confirmations(path: Path | None) -> dict[str, dict[str, obje
     return confirmations
 
 
+def _check_ledger_date(value: object, field: str, run_day: date) -> None:
+    try:
+        recorded_day = date.fromisoformat(str(value))
+    except ValueError as error:
+        raise ValueError(f"{field} must be an ISO date") from error
+    if recorded_day > run_day:
+        raise ValueError(f"run_date must not precede {field} ({recorded_day.isoformat()})")
+
+
 def _validated_previous_ledger(
     previous: dict[str, object] | None,
     *,
     target: str,
     target_id: str,
+    run_day: date,
 ) -> dict[str, object]:
     if previous is None:
         return {
@@ -102,10 +112,7 @@ def _validated_previous_ledger(
     if not isinstance(items, list) or any(not isinstance(item, dict) for item in items):
         raise ValueError("ledger.findings must contain only objects")
     for index, run in enumerate(runs):
-        try:
-            date.fromisoformat(str(run.get("date")))
-        except ValueError as error:
-            raise ValueError(f"ledger.runs[{index}].date must be an ISO date") from error
+        _check_ledger_date(run.get("date"), f"ledger.runs[{index}].date", run_day)
         if (
             run.get("target") != target
             or run.get("target_id") != target_id
@@ -137,10 +144,7 @@ def _validated_previous_ledger(
         if item.get("repair_state") not in REPAIR_STATES:
             raise ValueError(f"ledger.findings[{index}].repair_state is invalid")
         for key in ("first_seen", "last_seen"):
-            try:
-                date.fromisoformat(str(item.get(key)))
-            except ValueError as error:
-                raise ValueError(f"ledger.findings[{index}].{key} must be an ISO date") from error
+            _check_ledger_date(item.get(key), f"ledger.findings[{index}].{key}", run_day)
         if not isinstance(item.get("regression"), bool) or not isinstance(item.get("recheck_required"), bool):
             raise ValueError(f"ledger.findings[{index}] regression fields must be booleans")
         if item.get("status") == "resolved":
@@ -149,10 +153,7 @@ def _validated_previous_ledger(
                 raise ValueError(f"ledger.findings[{index}] resolved status requires confirmation")
             if confirmation.get("verifier") != item.get("verifier"):
                 raise ValueError(f"ledger.findings[{index}] resolution verifier is invalid")
-            try:
-                date.fromisoformat(str(confirmation.get("date")))
-            except ValueError as error:
-                raise ValueError(f"ledger.findings[{index}] resolution date is invalid") from error
+            _check_ledger_date(confirmation.get("date"), f"ledger.findings[{index}] resolution date", run_day)
             evidence_ref = confirmation.get("evidence_ref")
             if not isinstance(evidence_ref, dict):
                 raise ValueError(f"ledger.findings[{index}] resolution evidence is required")
@@ -193,7 +194,7 @@ def update_ledger(
     evidence_documents: list[dict[str, object]],
 ) -> tuple[dict[str, object], dict[str, int]]:
     try:
-        date.fromisoformat(run_date)
+        run_day = date.fromisoformat(run_date)
     except ValueError as error:
         raise ValueError("run_date must be an ISO date") from error
     validation = validate_document(findings, evidence_documents=evidence_documents)
@@ -204,7 +205,7 @@ def update_ledger(
     assert isinstance(scope, dict)
     target = str(scope["target"])
     target_id = str(scope["target_id"])
-    ledger = _validated_previous_ledger(previous, target=target, target_id=target_id)
+    ledger = _validated_previous_ledger(previous, target=target, target_id=target_id, run_day=run_day)
     previous_items = ledger.get("findings")
     if not isinstance(previous_items, list):
         raise ValueError("ledger.findings must be an array")

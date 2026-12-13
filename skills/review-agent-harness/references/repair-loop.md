@@ -48,6 +48,10 @@ sufficient outcome evidence by themselves.
 
 ## Ledger Safety
 
+Append reviews in date order. `update_ledger.py --date YYYY-MM-DD` accepts
+multiple reviews on the same day, but rejects a date earlier than a recorded
+run, finding observation, or confirmed resolution without changing the ledger.
+
 Stable ids survive line movement, severity changes, and file renames when the
 causal owner remains the same. The ledger marks an omitted open finding
 `recheck_required`; only a targeted spot-check may confirm resolution. A
