@@ -61,7 +61,13 @@ def find_runs(workspace: Path) -> list[dict]:
     """Recursively find directories that contain an outputs/ subdirectory."""
     runs: list[dict] = []
     _find_runs_recursive(workspace, workspace, runs)
-    runs.sort(key=lambda r: (r.get("eval_id", float("inf")), r["id"]))
+
+    def sort_key(run: dict) -> tuple:
+        # Transcript-only runs have an explicit null ID, not a missing key.
+        eval_id = run["eval_id"]
+        return (eval_id if isinstance(eval_id, (int, float)) else float("inf"), run["id"])
+
+    runs.sort(key=sort_key)
     return runs
 
 
@@ -87,17 +93,27 @@ def build_run(root: Path, run_dir: Path) -> dict | None:
     prompt = ""
     eval_id = None
 
-    # Try eval_metadata.json
-    for candidate in [run_dir / "eval_metadata.json", run_dir.parent / "eval_metadata.json"]:
-        if candidate.exists():
-            try:
-                metadata = json.loads(candidate.read_text())
-                prompt = metadata.get("prompt", "")
-                eval_id = metadata.get("eval_id")
-            except (json.JSONDecodeError, OSError):
-                pass
-            if prompt:
-                break
+    # Repeated runs use <case>/<config>/run-N, one level deeper than single runs.
+    metadata_dirs = [run_dir, run_dir.parent]
+    if re.fullmatch(r"run-\d+", run_dir.name) and run_dir.parent.parent.is_relative_to(root):
+        metadata_dirs.append(run_dir.parent.parent)
+
+    for directory in metadata_dirs:
+        candidate = directory / "eval_metadata.json"
+        if not candidate.exists():
+            continue
+        try:
+            metadata = json.loads(candidate.read_text())
+        except (json.JSONDecodeError, OSError):
+            continue
+        if not isinstance(metadata, dict):
+            continue
+        # A run-specific prompt can still share the case ID (including zero).
+        prompt = prompt or metadata.get("prompt", "")
+        if eval_id is None:
+            eval_id = metadata.get("eval_id")
+        if prompt and eval_id is not None:
+            break
 
     # Fall back to transcript.md
     if not prompt:
