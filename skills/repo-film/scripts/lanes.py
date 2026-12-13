@@ -7,6 +7,7 @@ Read-only git. Output is JSON: commits (x order, lane, parents as x indexes, lab
 """
 import argparse, json, os, re, subprocess, sys
 from datetime import datetime
+from heapq import nlargest
 
 def git(repo, *args):
     env = dict(os.environ, GIT_OPTIONAL_LOCKS='0')
@@ -18,6 +19,7 @@ def main():
     ap.add_argument('--branch', default=None, help='main line (default: current branch)')
     ap.add_argument('--max', type=int, default=400, help='keep at most this many commits (newest)')
     a = ap.parse_args()
+    if a.max <= 0: ap.error('--max must be a positive integer')
     branch = a.branch or git(a.repo, 'rev-parse', '--abbrev-ref', 'HEAD').strip()
     # branches, remote branches, tags and HEAD; --all would also pull in refs/stash and refs/notes
     raw = git(a.repo, 'log', '--branches', '--remotes', '--tags', 'HEAD', f'--since={a.since}', f'--until={a.until}', '--topo-order', '--reverse',
@@ -25,7 +27,11 @@ def main():
     rows = [l.split('\t', 3) for l in raw.splitlines() if l.strip()]
     if not rows:
         sys.exit(f'no commits between {a.since} and {a.until}')
-    rows = rows[-a.max:]
+    # Topo order groups branches. Select by committer time, breaking ties by
+    # the original index, then restore topo order for first-parent segments.
+    if len(rows) > a.max:
+        newest = nlargest(a.max, ((int(r[2]), i) for i, r in enumerate(rows)))
+        rows = [rows[i] for i in sorted(i for _, i in newest)]
     fp = set(git(a.repo, 'rev-list', '--first-parent', branch, f'--since={a.since}').split())
     topo = {r[0]: i for i, r in enumerate(rows)}
     cs = [{'h': h, 'p': p.split(), 'ts': int(ts), 's': s, 'main': h in fp} for h, p, ts, s in rows]
