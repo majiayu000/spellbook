@@ -4,6 +4,7 @@ import argparse
 import importlib.util
 import io
 import json
+import math
 from pathlib import Path
 import subprocess
 import sys
@@ -215,6 +216,43 @@ def test_validator_rejects_event_at_final_media_endpoint() -> None:
 
     assert "beats[0].events[0].at_seconds must fall inside its beat" in errors
     assert "plan must contain at least one product_action event" in errors
+
+
+@pytest.mark.parametrize("when", [4, 4.02])
+def test_rounded_beat_end_cannot_extend_the_product_action_window(when: float) -> None:
+    plan = _valid_plan()
+    plan["first_product_action_seconds"] = 4
+    plan["beats"] = [
+        _beat(
+            "proof",
+            0,
+            4.04,
+            events=[
+                {"at_seconds": when, "kind": "product_action", "description": "Too late."}
+            ],
+        )
+    ]
+
+    errors = VALIDATOR.validate_plan(plan)
+
+    assert "beats[0].events[0].at_seconds must fall inside the declared duration" in errors
+    assert "plan must contain at least one product_action event" in errors
+
+
+def test_rounded_beat_end_still_accepts_in_range_events_only() -> None:
+    plan = _valid_plan()
+    events: list[dict[str, object]] = [
+        {"at_seconds": 0.5, "kind": "product_action", "description": "Start."},
+        {"at_seconds": math.nextafter(4, 0), "kind": "result", "description": "Visible result."},
+    ]
+    plan["beats"] = [_beat("proof", 0, 4.04, events=events)]
+
+    assert VALIDATOR.validate_plan(plan) == []
+
+    events[1]["at_seconds"] = 4
+    assert VALIDATOR.validate_plan(plan) == [
+        "beats[0].events[1].at_seconds must fall inside the declared duration"
+    ]
 
 
 def test_title_or_composite_events_do_not_satisfy_first_native_product_action() -> None:

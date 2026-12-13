@@ -262,6 +262,11 @@ def validate_plan(plan: object) -> list[str]:
                 if is_number(start) and is_number(end) and not start <= at_seconds < end:
                     errors.append(f"{event_prefix}.at_seconds must fall inside its beat")
                     continue
+                # A beat may overrun slightly for rounding, but an event at
+                # the declared endpoint is not part of the planned playback.
+                if is_number(duration) and duration > 0 and at_seconds >= duration:
+                    errors.append(f"{event_prefix}.at_seconds must fall inside the declared duration")
+                    continue
                 if previous_event is not None and at_seconds <= previous_event:
                     errors.append(f"{event_prefix}.at_seconds must increase within the beat")
                 previous_event = at_seconds
