@@ -44,9 +44,26 @@ def to_hex(rgb: tuple[float, float, float]) -> str:
     return "#" + "".join(f"{max(0, min(255, round(channel * 255))):02x}" for channel in rgb)
 
 
+def reverses_order(lighter: tuple[int, int, int], darker: tuple[int, int, int]) -> bool:
+    # HLS lightness uses only the extrema. A saturated green, for example,
+    # can still have higher relative luminance than its nominal tint.
+    def luminance(rgb: tuple[int, int, int]) -> float:
+        def linear(channel: int) -> float:
+            c = channel / 255
+            return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+        r, g, b = map(linear, rgb)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+    return (min(lighter) + max(lighter) < min(darker) + max(darker)
+            or luminance(lighter) < luminance(darker))
+
+
 def color_scale(brand_rgb: tuple[int, int, int]) -> dict[str, str]:
-    hue, _, saturation = colorsys.rgb_to_hls(*(channel / 255 for channel in brand_rgb))
-    scale_saturation = 0.0 if saturation < 0.02 else min(0.95, saturation)
+    hue, brand_lightness, saturation = colorsys.rgb_to_hls(*(channel / 255 for channel in brand_rgb))
+    if saturation < 0.02:
+        saturation = 0.0
+    scale_saturation = min(0.95, saturation)
     brand_hex = "#" + "".join(f"{channel:02x}" for channel in brand_rgb)
     stops = {
         "50": 0.97,
@@ -64,6 +81,23 @@ def color_scale(brand_rgb: tuple[int, int, int]) -> dict[str, str]:
         key: to_hex(colorsys.hls_to_rgb(hue, lightness, scale_saturation))
         for key, lightness in stops.items()
     }
+    # Keep existing stops wherever possible. Inserting the exact brand at 500
+    # can otherwise turn a tint darker or a shade lighter. Stretch only an
+    # inverted side from the true brand towards white or black, preserving
+    # the relative spacing of the stops. Compare after 8-bit rounding.
+    lighter = parse_hex_color(scale["400"])
+    darker = parse_hex_color(scale["600"])
+    anchor = stops["500"]
+    if reverses_order(lighter, brand_rgb):
+        for key, level in stops.items():
+            if level > anchor:
+                adjusted = 1 - (1 - brand_lightness) * (1 - level) / (1 - anchor)
+                scale[key] = to_hex(colorsys.hls_to_rgb(hue, adjusted, saturation))
+    if reverses_order(brand_rgb, darker):
+        for key, level in stops.items():
+            if level < anchor:
+                adjusted = brand_lightness * level / anchor
+                scale[key] = to_hex(colorsys.hls_to_rgb(hue, adjusted, saturation))
     scale["500"] = brand_hex
     return scale
 
