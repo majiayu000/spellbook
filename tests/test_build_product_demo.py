@@ -570,6 +570,78 @@ def _ffprobe_result(
     return subprocess.CompletedProcess([], 0, json.dumps(payload), "")
 
 
+def _probe_with_cover(has_video: bool) -> str:
+    payload = json.loads(_ffprobe_result().stdout)
+    video, audio = payload["streams"]
+    cover = {
+        "index": 0,
+        "codec_type": "video",
+        "codec_name": "mjpeg",
+        "disposition": {"attached_pic": 1},
+        "duration": "60",
+    }
+    audio["duration"] = "60"
+    # Index 2 can be e.g. a subtitle track. Never renumber after filtering.
+    video.update(index=3, duration="60", disposition={"attached_pic": 0})
+    payload["streams"] = [cover, audio, video] if has_video else [cover, audio]
+    return json.dumps(payload)
+
+
+@pytest.mark.parametrize("has_video", [False, True])
+def test_probe_does_not_count_cover_art_as_video(tmp_path: Path, has_video: bool) -> None:
+    media = tmp_path / "demo.mp4"
+    media.touch()
+    stdout = io.StringIO()
+    with (
+        mock.patch.object(sys, "argv", ["probe_demo_media.py", str(media), "--require-audio"]),
+        mock.patch.object(PROBE.shutil, "which", return_value="/usr/bin/ffprobe"),
+        mock.patch.object(
+            PROBE.subprocess, "run",
+            return_value=subprocess.CompletedProcess([], 0, _probe_with_cover(has_video), ""),
+        ) as run,
+        mock.patch.object(sys, "stdout", stdout),
+    ):
+        result = PROBE.main()
+
+    command = run.call_args.args[0]
+    assert "stream_disposition=attached_pic" in command[command.index("-show_entries") + 1]
+    report = json.loads(stdout.getvalue())
+    if has_video:
+        assert result == 0
+        assert report["video"]["codec"] == "h264"
+    else:
+        assert result == 1
+        assert report["video"] is None
+        assert "no video stream" in report["errors"]
+
+
+@pytest.mark.parametrize("has_video", [False, True])
+def test_pacing_maps_only_non_cover_streams(tmp_path: Path, has_video: bool) -> None:
+    media = tmp_path / "demo.mp4"
+    media.touch()
+    stdout = io.StringIO()
+    with (
+        mock.patch.object(sys, "argv", ["analyze_demo_pacing.py", str(media)]),
+        mock.patch.object(PACING.shutil, "which", return_value="/usr/bin/ffmpeg"),
+        mock.patch.object(PACING, "run", side_effect=[_probe_with_cover(has_video), "", ""]) as run,
+        mock.patch.object(sys, "stdout", stdout),
+    ):
+        result = PACING.main()
+
+    probe, *commands = [call.args[0] for call in run.call_args_list]
+    assert "stream_disposition=attached_pic" in probe[probe.index("-show_entries") + 1]
+    mapped = [command[command.index("-map") + 1] for command in commands]
+    assert mapped == (["0:1", "0:3"] if has_video else ["0:1"])
+    report = json.loads(stdout.getvalue())
+    assert [s["index"] for s in report["stream_durations_seconds"]] == ([1, 3] if has_video else [1])
+    if has_video:
+        assert result == 0
+        assert report["valid"] is True
+    else:
+        assert result == 1
+        assert "media has no video stream" in report["errors"]
+
+
 def test_probe_validates_average_frame_rate_for_variable_rate_media(tmp_path: Path) -> None:
     media = tmp_path / "demo.mp4"
     media.write_bytes(b"video")

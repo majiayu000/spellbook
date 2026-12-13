@@ -223,33 +223,46 @@ def main() -> int:
     try:
         media_input = media_ffmpeg_input(args.media)
         probe = json.loads(run([
-            "ffprobe", "-v", "error", "-show_entries", "format=duration:stream=index,codec_type,duration,duration_ts,time_base",
+            "ffprobe", "-v", "error", "-show_entries",
+            "format=duration:stream=index,codec_type,duration,duration_ts,time_base"
+            ":stream_disposition=attached_pic",
             "-of", "json", *media_ffprobe_argv(args.media),
         ]))
         duration = float(probe["format"]["duration"])
         hold_intervals = load_hold_intervals(args.plan, media_duration=duration)
         streams = probe.get("streams", [])
-        stream_details: list[tuple[str, object, float | None]] = []
+        stream_details: list[tuple[str, int, float | None]] = []
+        stream_indexes: dict[str, int] = {}
         for position, stream in enumerate(streams):
             if not isinstance(stream, dict):
                 continue
             stream_type = stream.get("codec_type")
             if stream_type not in {"audio", "video"}:
                 continue
+            # Embedded covers have codec_type=video but no timed frames to check.
+            if stream_type == "video" and stream.get("disposition", {}).get("attached_pic") == 1:
+                continue
             stream_index = stream.get("index", position)
+            stream_indexes.setdefault(stream_type, stream_index)
             stream_duration = stream_duration_seconds(stream)
             stream_details.append((stream_type, stream_index, stream_duration))
-        stream_types = {stream_type for stream_type, _, _ in stream_details}
-        silence_output = run([
-            "ffmpeg", "-hide_banner", "-nostats", "-i", media_input,
-            "-af", f"silencedetect=noise={args.silence_noise}:d={args.silence_min_duration}",
-            "-f", "null", "-",
-        ])
-        freeze_output = run([
-            "ffmpeg", "-hide_banner", "-nostats", "-i", media_input,
-            "-vf", f"freezedetect=n={args.freeze_noise}:d={args.freeze_min_duration}",
-            "-an", "-f", "null", "-",
-        ])
+        # Map the exact probed streams, even when a larger cover comes first.
+        silence_output = ""
+        if "audio" in stream_indexes:
+            silence_output = run([
+                "ffmpeg", "-hide_banner", "-nostats", "-i", media_input,
+                "-map", f"0:{stream_indexes['audio']}",
+                "-af", f"silencedetect=noise={args.silence_noise}:d={args.silence_min_duration}",
+                "-f", "null", "-",
+            ])
+        freeze_output = ""
+        if "video" in stream_indexes:
+            freeze_output = run([
+                "ffmpeg", "-hide_banner", "-nostats", "-i", media_input,
+                "-map", f"0:{stream_indexes['video']}",
+                "-vf", f"freezedetect=n={args.freeze_noise}:d={args.freeze_min_duration}",
+                "-f", "null", "-",
+            ])
         silence_segments = timed_segments(
             SILENCE_START_RE, SILENCE_END_RE, SILENCE_DURATION_RE, silence_output, duration
         )
@@ -274,9 +287,9 @@ def main() -> int:
     silence_durations = [segment[2] for segment in checked_silence]
     low_motion_durations = [segment[2] for segment in checked_low_motion]
     errors: list[str] = []
-    if "video" not in stream_types:
+    if "video" not in stream_indexes:
         errors.append("media has no video stream")
-    if "audio" not in stream_types:
+    if "audio" not in stream_indexes:
         errors.append("media has no audio stream")
     for stream_type in ("video", "audio"):
         if sum(item_type == stream_type for item_type, _, _ in stream_details) > 1:
