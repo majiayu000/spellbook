@@ -55,8 +55,8 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def run(command: list[str]) -> str:
-    result = subprocess.run(command, capture_output=True, text=True)
+def run(command: list[str], *, timeout: float | None = None) -> str:
+    result = subprocess.run(command, capture_output=True, text=True, timeout=timeout)
     if result.returncode != 0:
         raise RuntimeError(result.stderr.strip() or f"command exited {result.returncode}")
     return result.stdout + result.stderr
@@ -193,6 +193,67 @@ def media_ffmpeg_input(path: Path) -> str:
     return str(path.resolve())
 
 
+def padded_aac_end_pts(
+    path: Path, container: dict, audio: dict, video: dict
+) -> int | None:
+    """Return a sample endpoint only for a proven partial AAC-LC tail frame."""
+    if (
+        audio.get("codec_name") != "aac"
+        or audio.get("profile") != "LC"
+        or "mp4" not in str(container.get("format_name", "")).split(",")
+    ):
+        return None
+    try:
+        duration = float(container["duration"])
+        if not all(
+            float(item["start_time"]) == 0 and float(item["duration"]) == duration
+            for item in (container, audio, video)
+        ):
+            return None
+        rate = int(str(audio["sample_rate"]))
+        end_pts = audio["duration_ts"]
+        # ffprobe prints seconds to six decimal places. Only use integer
+        # sample ticks, never infer a cut from the stream mismatch tolerance.
+        if (
+            type(end_pts) is not int
+            or end_pts <= 0
+            or end_pts % 1024 == 0
+            or rate <= 0
+            or audio["time_base"] != f"1/{rate}"
+            or round(end_pts / rate, 6) != duration
+        ):
+            return None
+        # Seek near EOF and bound the optional probe. Frame duration is the
+        # presentation length; nb_samples includes the decoded AAC padding.
+        frames = json.loads(run([
+            "ffprobe", "-v", "error", "-protocol_whitelist", "file",
+            "-probesize", "1048576", "-analyzeduration", "200000",
+            "-select_streams", "a:0",
+            "-read_intervals", f"{max(0.0, duration - 0.1):.6f}%+#32",
+            "-show_entries", "frame=pts,duration,nb_samples",
+            "-of", "json", *media_ffprobe_argv(path),
+        ], timeout=3))["frames"]
+        if not isinstance(frames, list) or not frames or len(frames) >= 32:
+            return None
+        last = frames[-1]
+        # An edit-list offset can shift the AAC frame grid. Leave it alone.
+        if (
+            all(type(last[key]) is int for key in ("pts", "duration", "nb_samples"))
+            and last["nb_samples"] == 1024
+            and 0 < last["duration"] < 1024
+            and last["pts"] % 1024 == 0
+            and last["pts"] + last["duration"] == end_pts
+        ):
+            return end_pts
+    except (
+        KeyError, TypeError, ValueError, OverflowError, RuntimeError, OSError,
+        subprocess.TimeoutExpired,
+    ):
+        # Missing frame metadata or unsupported seeking: keep the original gate.
+        pass
+    return None
+
+
 def main() -> int:
     args = parse_args()
     try:
@@ -224,7 +285,8 @@ def main() -> int:
         media_input = media_ffmpeg_input(args.media)
         probe = json.loads(run([
             "ffprobe", "-v", "error", "-show_entries",
-            "format=duration:stream=index,codec_type,duration,duration_ts,time_base"
+            "format=duration,start_time,format_name:stream=index,codec_type,codec_name,"
+            "profile,sample_rate,start_time,duration,duration_ts,time_base"
             ":stream_disposition=attached_pic",
             "-of", "json", *media_ffprobe_argv(args.media),
         ]))
@@ -233,6 +295,7 @@ def main() -> int:
         streams = probe.get("streams", [])
         stream_details: list[tuple[str, int, float | None]] = []
         stream_indexes: dict[str, int] = {}
+        source_streams: dict[str, dict] = {}
         for position, stream in enumerate(streams):
             if not isinstance(stream, dict):
                 continue
@@ -244,15 +307,23 @@ def main() -> int:
                 continue
             stream_index = stream.get("index", position)
             stream_indexes.setdefault(stream_type, stream_index)
+            source_streams.setdefault(stream_type, stream)
             stream_duration = stream_duration_seconds(stream)
             stream_details.append((stream_type, stream_index, stream_duration))
         # Map the exact probed streams, even when a larger cover comes first.
         silence_output = ""
         if "audio" in stream_indexes:
+            silence_filter = f"silencedetect=noise={args.silence_noise}:d={args.silence_min_duration}"
+            if len(stream_details) == 2 and "video" in source_streams:
+                end_pts = padded_aac_end_pts(
+                    args.media, probe["format"], source_streams["audio"], source_streams["video"]
+                )
+                if end_pts is not None:
+                    silence_filter = f"atrim=end_pts={end_pts},{silence_filter}"
             silence_output = run([
                 "ffmpeg", "-hide_banner", "-nostats", "-i", media_input,
                 "-map", f"0:{stream_indexes['audio']}",
-                "-af", f"silencedetect=noise={args.silence_noise}:d={args.silence_min_duration}",
+                "-af", silence_filter,
                 "-f", "null", "-",
             ])
         freeze_output = ""

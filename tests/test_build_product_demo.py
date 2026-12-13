@@ -883,6 +883,104 @@ def test_pacing_ffmpeg_input_keeps_spaces_unencoded(tmp_path: Path) -> None:
     assert not resolved.startswith("file:")
 
 
+def _aac_probe() -> dict:
+    return {
+        "format": {"format_name": "mov,mp4,m4a", "start_time": "0", "duration": "3"},
+        "streams": [
+            {"codec_type": "video", "start_time": "0", "duration": "3"},
+            {
+                "codec_type": "audio", "codec_name": "aac", "profile": "LC",
+                "start_time": "0", "duration": "3", "duration_ts": 132300,
+                "sample_rate": "44100", "time_base": "1/44100",
+            },
+        ],
+    }
+
+
+def test_pacing_trims_proven_aac_padding_before_silence_detection(tmp_path: Path) -> None:
+    media = tmp_path / "demo.mp4"
+    media.touch()
+    tail = {"frames": [{"pts": 132096, "duration": 204, "nb_samples": 1024}]}
+    stdout = io.StringIO()
+
+    def run(command: list[str], **kwargs: object) -> str:
+        if "-read_intervals" in command:
+            assert kwargs["timeout"] == 3
+            assert command[command.index("-protocol_whitelist") + 1] == "file"
+            assert command[command.index("-read_intervals") + 1] == "2.900000%+#32"
+            assert command[command.index("-show_entries") + 1] == "frame=pts,duration,nb_samples"
+            assert command[-2:] == ["--", str(media.resolve())]
+            return json.dumps(tail)
+        if command[0] == "ffprobe":
+            return json.dumps(_aac_probe())
+        if "-af" in command:
+            graph = command[command.index("-af") + 1]
+            if graph == "atrim=end_pts=132300,silencedetect=noise=-35dB:d=0.45":
+                return "silence_start: 2.473424\nsilence_end: 3 | silence_duration: 0.526576"
+            return "silence_start: 2.473424\nsilence_end: 3.018594 | silence_duration: 0.54517"
+        return ""
+
+    with (
+        mock.patch.object(sys, "argv", ["analyze_demo_pacing.py", str(media)]),
+        mock.patch.object(PACING.shutil, "which", return_value="/usr/bin/tool"),
+        mock.patch.object(PACING, "run", side_effect=run),
+        mock.patch.object(sys, "stdout", stdout),
+    ):
+        result = PACING.main()
+
+    report = json.loads(stdout.getvalue())
+    assert result == 0
+    assert report["checked_duration_seconds"] == 3
+    assert report["silence"]["ratio"] == 0.1755
+    assert report["thresholds"]["max_silence_ratio"] == 0.18
+
+
+@pytest.mark.parametrize(
+    ("target", "changes"),
+    [
+        ("format", {"format_name": "matroska,webm"}),
+        ("format", {"start_time": "0.01"}),
+        ("video", {"duration": "2.99"}),
+        ("audio", {"codec_name": "alac"}),
+        ("audio", {"profile": "HE-AAC"}),
+        ("audio", {"start_time": "0.01"}),
+        ("audio", {"duration": "2.99"}),
+        ("audio", {"time_base": "1/1000"}),
+        ("audio", {"duration_ts": 132299}),
+        ("audio", {"sample_rate": "N/A"}),
+    ],
+)
+def test_pacing_skips_tail_probe_for_unmatched_timelines(
+    tmp_path: Path, target: str, changes: dict
+) -> None:
+    probe = _aac_probe()
+    video, audio = probe["streams"]
+    {"format": probe["format"], "video": video, "audio": audio}[target].update(changes)
+    with mock.patch.object(PACING, "run") as run:
+        assert PACING.padded_aac_end_pts(tmp_path / "demo.mp4", probe["format"], audio, video) is None
+    run.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "tail",
+    [
+        '{"frames": []}',
+        '{"frames": [{"pts": 132096, "duration": 204}]}',
+        '{"frames": [{"pts": 132096, "duration": 204, "nb_samples": 204}]}',
+        '{"frames": [{"pts": 132096, "duration": 1024, "nb_samples": 1024}]}',
+        '{"frames": [{"pts": 132096, "duration": 203, "nb_samples": 1024}]}',
+        '{"frames": [{"pts": 132095, "duration": 205, "nb_samples": 1024}]}',
+        '{"frames": [',
+        subprocess.TimeoutExpired("ffprobe", 3),
+    ],
+)
+def test_pacing_leaves_uncertain_aac_tails_alone(tmp_path: Path, tail: object) -> None:
+    probe = _aac_probe()
+    video, audio = probe["streams"]
+    with mock.patch.object(PACING, "run", side_effect=[tail]):
+        assert PACING.padded_aac_end_pts(tmp_path / "demo.mp4", probe["format"], audio, video) is None
+
+
 def test_pacing_validates_every_audio_stream_duration(tmp_path: Path) -> None:
     media = tmp_path / "demo.mp4"
     media.write_bytes(b"video")
