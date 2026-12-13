@@ -21,6 +21,10 @@ def run_cli(
         writer = csv.DictWriter(handle, fieldnames=list(VALID_ROW))
         writer.writeheader()
         writer.writerows(rows)
+    return run_csv_file(input_path, output, capacity)
+
+
+def run_csv_file(input_path: Path, output: str, capacity: str = "1") -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, str(SCRIPT), str(input_path), "--output", output, "--capacity", capacity],
         capture_output=True,
@@ -199,3 +203,39 @@ def test_confidence_percentage_boundaries(tmp_path):
     result = run_cli(tmp_path, rows)
     assert result.returncode == 0, result.stderr
     assert {r["name"]: r["confidence"] for r in json.loads(result.stdout)["features"]} == expected
+
+
+@pytest.mark.parametrize("output", ["json", "text", "csv"])
+@pytest.mark.parametrize(("source", "error"), [
+    ("name,reach,impact,confidence,effort,reach\nA,1000,2,80%,1,1\n", "duplicate columns: reach"),
+    ("name,reach,impact,confidence,effort\nA,10,1,1,1\nB,1,000,2,80,1\n", "record 3 has more fields"),
+    ("reach,impact,confidence,effort,name\n10,1,1,1\n", "record 2 must have a feature name"),
+    ("name,reach,impact,confidence,effort\n  ,10,1,1,1\n", "record 2 must have a feature name"),
+    ('name,reach,impact,confidence,effort,note\nA,10,1,1,1,"open\nB,20,1,1,1,note\n', "invalid input CSV"),
+])
+def test_ambiguous_csv_fails_before_ranking(tmp_path, output, source, error):
+    path = tmp_path / "features.csv"
+    path.write_bytes(source.encode("utf-8"))
+    result = run_csv_file(path, output)
+
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert "error:" in result.stderr and error in result.stderr
+    assert "Traceback" not in result.stderr
+
+
+def test_bom_and_quoted_csv_match_plain_input(tmp_path):
+    path = tmp_path / "features.csv"
+    source = (
+        'effort,name,confidence,impact,reach,note\r\n'
+        '1,"Import, preview",80%,2,1000,"line 1\r\nline 2"\r\n'
+        '1,Search,1,1,10\r\n'
+    )
+    path.write_bytes(source.encode("utf-8"))
+    plain = run_csv_file(path, "json")
+    path.write_bytes(source.encode("utf-8-sig"))
+    bom = run_csv_file(path, "json")
+
+    assert plain.returncode == bom.returncode == 0, bom.stderr
+    assert plain.stdout == bom.stdout
+    assert [r["name"] for r in json.loads(bom.stdout)["roadmap"]] == ["Import, preview"]

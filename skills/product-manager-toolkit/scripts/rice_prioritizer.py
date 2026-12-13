@@ -100,17 +100,33 @@ def parse_confidence(value: str) -> float:
 
 
 def read_features(path: Path) -> list[dict[str, object]]:
-    with path.open(newline="", encoding="utf-8") as handle:
-        rows = list(csv.DictReader(handle))
+    with path.open(newline="", encoding="utf-8-sig") as handle:
+        reader = csv.DictReader(handle, strict=True)
+        try:
+            columns = reader.fieldnames or []
+            rows = list(reader)
+        except csv.Error as exc:
+            raise ValueError(f"invalid input CSV: {exc}") from exc
     required = {"name", "reach", "impact", "confidence", "effort"}
     if not rows:
         raise ValueError("input CSV has no feature rows")
-    missing = required - set(rows[0])
+    missing = required - set(columns)
     if missing:
         raise ValueError(f"input CSV missing columns: {', '.join(sorted(missing))}")
 
+    # DictReader silently keeps the last value for a repeated header and
+    # stores surplus fields under None, potentially shifting every score input.
+    duplicates = sorted(field for field in required if columns.count(field) > 1)
+    if duplicates:
+        raise ValueError(f"input CSV has duplicate columns: {', '.join(duplicates)}")
+
     features = []
-    for row in rows:
+    for record, row in enumerate(rows, 2):
+        if None in row:
+            raise ValueError(f"input CSV record {record} has more fields than columns")
+        name = (row["name"] or "").strip()
+        if not name:
+            raise ValueError(f"input CSV record {record} must have a feature name")
         reach = parse_number(row["reach"], {}, "reach")
         impact = parse_number(row["impact"], IMPACT, "impact")
         confidence = parse_confidence(row["confidence"])
@@ -125,7 +141,7 @@ def read_features(path: Path) -> list[dict[str, object]]:
                  * Fraction(str(confidence)) / Fraction(str(effort)))
         features.append(
             {
-                "name": row["name"].strip(),
+                "name": name,
                 "reach": reach,
                 "impact": impact,
                 "confidence": confidence,
