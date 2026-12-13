@@ -73,7 +73,8 @@ def main() -> int:
         "-v",
         "error",
         "-show_entries",
-        "format=duration,format_name:stream=index,codec_type,codec_name,width,height,avg_frame_rate,sample_rate,channels",
+        "format=duration,format_name:stream=index,codec_type,codec_name,width,height,"
+        "avg_frame_rate,sample_rate,channels:stream_disposition=attached_pic",
         "-of",
         "json",
         *media_argv(args.media),
@@ -90,7 +91,15 @@ def main() -> int:
         return 2
 
     streams = payload.get("streams", [])
-    video_stream = next((stream for stream in streams if stream.get("codec_type") == "video"), None)
+    # ffprobe also reports attached cover art as a video stream.
+    video_stream = next(
+        (
+            stream for stream in streams
+            if stream.get("codec_type") == "video"
+            and stream.get("disposition", {}).get("attached_pic") != 1
+        ),
+        None,
+    )
     audio_stream = next((stream for stream in streams if stream.get("codec_type") == "audio"), None)
     format_data = payload.get("format", {})
     format_name = format_data.get("format_name")
