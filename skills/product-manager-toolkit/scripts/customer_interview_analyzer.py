@@ -12,7 +12,7 @@ import sys
 
 PAIN_PATTERNS = (
     r"\b(frustrat(?:ed|ing)|annoy(?:ed|ing)|pain|problem|hard|difficult|slow|confusing|blocked)\b",
-    r"\b(can't|cannot|unable|struggle|waste|manual|too many steps)\b",
+    r"\b(can['’]t|cannot|unable|struggle|waste|manual|too many steps)\b",
 )
 
 REQUEST_INTENT_PATTERNS = (
@@ -26,8 +26,8 @@ REQUEST_TERM_PATTERNS = (
 )
 
 NEGATED_REQUEST_PATTERNS = (
-    r"\b(don't|do not|dont|never|no longer)\s+(want|need|wish|request)\b",
-    r"\b(not|isn't|is not|wasn't|was not)\s+(needed|required|a priority)\b",
+    r"\b(don['’]t|do not|dont|never|no longer)\s+(want|need|wish|request)\b",
+    r"\b(not|isn['’]t|is not|wasn['’]t|was not)\s+(needed|required|a priority)\b",
 )
 
 INTERVIEWER_PROMPT_PATTERNS = (
@@ -103,7 +103,7 @@ def sentiment(text: str) -> dict[str, object]:
 
 
 def pain_severity(text: str) -> str:
-    if re.search(r"\b(blocked|broken|cannot|can't|unable|hate|waste|too many steps)\b", text, re.IGNORECASE):
+    if re.search(r"\b(blocked|broken|cannot|can['’]t|unable|hate|waste|too many steps)\b", text, re.IGNORECASE):
         return "high"
     if re.search(r"\b(frustrat(?:ed|ing)|annoy(?:ed|ing)|confusing|difficult|hard|manual|slow)\b", text, re.IGNORECASE):
         return "medium"
@@ -111,7 +111,7 @@ def pain_severity(text: str) -> str:
 
 
 def request_priority(text: str) -> str:
-    if re.search(r"\b(urgent|critical|must|blocked|cannot|can't|need to|we need)\b", text, re.IGNORECASE):
+    if re.search(r"\b(urgent|critical|must|blocked|cannot|can['’]t|need to|we need)\b", text, re.IGNORECASE):
         return "high"
     if re.search(r"\b(i need|i want|should be able to|please|fix|support|enable)\b", text, re.IGNORECASE):
         return "medium"
