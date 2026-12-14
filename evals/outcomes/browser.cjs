@@ -1,11 +1,16 @@
 // Run only on reviewed HTML from the pilot. A fresh context and blocked requests
 // reduce cross-case interference. They are not a security sandbox.
-const { chromium } = require('playwright');
 const { readFileSync, writeFileSync, mkdirSync } = require('node:fs');
 const { join } = require('node:path');
 const { createHash } = require('node:crypto');
 
-const names = ['magnitudedev/magnitude', 'dmtrKovalenko/fframes', 'rustdesk/rustdesk'];
+const finderRows = new Map([
+  ['magnitudedev/magnitude', '6347'],
+  ['dmtrkovalenko/fframes', '1789'],
+  ['rustdesk/rustdesk', '1575'],
+]);
+const names = [...finderRows.keys()];
+const gains = new Set(finderRows.values());
 const command = 'npx skills add majiayu000/spellbook --skill codebase-audit';
 // A narrow layout can wrap owner/ and repository across two visible lines.
 const displayed = async p => (await p.locator('body').innerText())
@@ -13,17 +18,35 @@ const displayed = async p => (await p.locator('body').innerText())
 const visible = async (p, selector) => p.locator(selector).isVisible();
 const includesAll = (text, values) => values.every(v => text.includes(v.toLowerCase()));
 
+// displayed() joins wrapped slashes, removes commas and lowercases names.
+// Pair the visible evidence, not the set of names and gains on the whole page.
+// Either column may come first; a detached list of gains is not a set of rows.
+function finderMatches(text, expected = names) {
+  const markers = (text.match(/\b[a-z][\w-]*\/[\w.-]*\w|[+−-]?\b\d+(?:\.\d+)?\b/g) ?? [])
+    .map(value => value.replace(/^\+/, ''))
+    .filter(value => finderRows.has(value) || gains.has(value));
+  if (markers.length !== expected.length * 2) return false;
+  const remaining = new Set(expected);
+  for (let i = 0; i < markers.length; i += 2) {
+    const [a, b] = markers.slice(i, i + 2);
+    const [name, gain] = finderRows.has(a) ? [a, b] : [b, a];
+    if (!remaining.delete(name) || finderRows.get(name) !== gain) return false;
+  }
+  return true;
+}
+
 async function finder(p, check) {
-  const present = async () => includesAll(await displayed(p), [...names, '6347', '1789', '1575']);
+  const present = async () => finderMatches(await displayed(p));
   check('initial', await present());
   await p.fill('#query', 'KoVaLeN');
   await p.waitForTimeout(400);
   const text = await displayed(p);
-  check('filter', text.includes('fframes') && !text.includes('magnitude') && !text.includes('rustdesk'));
+  check('filter', finderMatches(text, ['dmtrkovalenko/fframes']) &&
+    !text.includes('magnitude') && !text.includes('rustdesk'));
   await p.fill('#query', 'no-such-repo-8888');
   await p.waitForTimeout(400);
   const empty = await displayed(p);
-  check('empty', !names.some(n => empty.includes(n.toLowerCase())) && /no |nothing|not found|0 results/.test(empty));
+  check('empty', !names.some(n => empty.includes(n)) && /no |nothing|not found|0 results/.test(empty));
   await p.click('#reset');
   await p.waitForTimeout(400);
   check('restore', !await p.inputValue('#query') && await present());
@@ -176,6 +199,7 @@ async function evaluate(browser, html, id, width, file) {
 }
 
 async function main(root) {
+  const { chromium } = require('playwright');
   const records = readFileSync(join(root, 'results.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
   const folder = join(root, 'browser');
   mkdirSync(folder, { recursive: true });
@@ -200,4 +224,7 @@ async function main(root) {
   }
   writeFileSync(join(folder, 'scores.json'), JSON.stringify(scores, null, 2) + '\n');
 }
-main(process.argv[2]).catch(e => { console.error(e); process.exitCode = 1; });
+if (require.main === module) {
+  main(process.argv[2]).catch(e => { console.error(e); process.exitCode = 1; });
+}
+module.exports = { finder };
