@@ -179,11 +179,7 @@ class BenchmarkTokenTests(unittest.TestCase):
         self.assertIsNone(report["metadata"]["runs_per_configuration"])
         self.assertIn("run counts vary; 3 loaded in total", aggregate.generate_markdown(report))
 
-    @unittest.skipUnless(shutil.which("node"), "Node.js is needed to exercise the viewer")
-    def test_viewer_renders_unknown_and_measured_zero_tokens(self):
-        self.write_run()
-        self.write_run(config="without_skill", timing={"total_tokens": 0})
-        benchmark = self.benchmark()
+    def render_viewer(self, benchmark):
         # Run the actual renderer with a minimal DOM; no browser or network required.
         source = VIEWER.read_text(encoding="utf-8")
         renderer = source.split("    // ---- Benchmark rendering ----", 1)[1]
@@ -197,8 +193,38 @@ class BenchmarkTokenTests(unittest.TestCase):
         )
         completed = subprocess.run(["node", "-e", program], capture_output=True,
                                    text=True, check=True)
-        self.assertIn("<strong>Tokens</strong></td><td>—</td><td>0.0 ± 0.0</td>",
-                      completed.stdout)
+        return completed.stdout
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is needed to exercise the viewer")
+    def test_viewer_renders_unknown_and_measured_zero_tokens(self):
+        self.write_run()
+        self.write_run(config="without_skill", timing={"total_tokens": 0})
+        benchmark = self.benchmark()
+        html = self.render_viewer(benchmark)
+        self.assertIn("<strong>Tokens</strong></td><td>—</td><td>0.0 ± 0.0</td>", html)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is needed to exercise the viewer")
+    def test_assertions_keep_slots_for_loaded_runs_without_results(self):
+        def run(config, number, expectations):
+            return {"eval_id": 1, "configuration": config, "run_number": number,
+                    "result": {}, "expectations": expectations}
+
+        runs = [
+            run("with_skill", 1, [{"text": "Layout", "passed": True, "evidence": "ok"}]),
+            run("with_skill", 2, []),
+            run("with_skill", 4, [{"text": "Layout", "passed": False, "evidence": "bad"}]),
+            run("without_skill", 1, []),
+        ]
+        html = self.render_viewer({"runs": runs})
+        row = html.split("<td>Layout</td>", 1)[1].split("</tr>", 1)[0]
+        first, second = row.split("</td><td>")
+        self.assertRegex(first, r'Run 1: ok">✓.*Run 2: No result for this assertion">—.*Run 4: bad">✗')
+        self.assertNotIn("Run 3:", first)
+        self.assertIn('Run 1: No result for this assertion">—', second)
+        self.assertNotIn("benchmark-delta-", second)
+
+        # Do not invent an assertion table when no run supplies any assertions.
+        self.assertNotIn("<th>Assertion</th>", self.render_viewer({"runs": [runs[1], runs[3]]}))
 
 
 if __name__ == "__main__":

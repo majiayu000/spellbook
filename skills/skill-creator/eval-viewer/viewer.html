@@ -1212,11 +1212,15 @@
           html += "<tbody>";
 
           // Group by config and render with average rows
-          const configGroups = [...new Set(evalRuns.map(r => r.configuration))];
+          const runsByConfig = new Map();
+          for (const run of evalRuns) {
+            if (!runsByConfig.has(run.configuration)) runsByConfig.set(run.configuration, []);
+            runsByConfig.get(run.configuration).push(run);
+          }
+          const configGroups = [...runsByConfig.keys()];
           for (let ci = 0; ci < configGroups.length; ci++) {
             const config = configGroups[ci];
-            const configRuns = evalRuns.filter(r => r.configuration === config);
-            if (configRuns.length === 0) continue;
+            const configRuns = runsByConfig.get(config);
 
             const rowClass = ci === 0 ? "benchmark-row-with" : "benchmark-row-without";
             const configLabel = config.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
@@ -1251,17 +1255,15 @@
           html += "</tbody></table>";
 
           // Per-assertion detail for this eval
-          const runsWithExpectations = {};
-          for (const config of configGroups) {
-            runsWithExpectations[config] = evalRuns.filter(r => r.configuration === config && r.expectations && r.expectations.length > 0);
-          }
-          const hasAnyExpectations = Object.values(runsWithExpectations).some(runs => runs.length > 0);
+          // Keep the same loaded runs, in the same order, as the breakdown above.
+          // A run with no assertion results still needs a slot in every row.
+          const hasAnyExpectations = evalRuns.some(r => r.expectations && r.expectations.length > 0);
           if (hasAnyExpectations) {
             // Collect all unique assertion texts across all configs
             const allAssertions = [];
             const seen = new Set();
             for (const config of configGroups) {
-              for (const run of runsWithExpectations[config]) {
+              for (const run of runsByConfig.get(config)) {
                 for (const exp of (run.expectations || [])) {
                   if (!seen.has(exp.text)) {
                     seen.add(exp.text);
@@ -1284,14 +1286,15 @@
 
               for (const config of configGroups) {
                 html += "<td>";
-                for (const run of runsWithExpectations[config]) {
+                for (const run of runsByConfig.get(config)) {
                   const exp = (run.expectations || []).find(e => e.text === assertionText);
                   if (exp) {
                     const cls = exp.passed ? "benchmark-delta-positive" : "benchmark-delta-negative";
                     const icon = exp.passed ? "\u2713" : "\u2717";
                     html += '<span class="' + cls + '" title="Run ' + run.run_number + ': ' + escapeHtml(exp.evidence || "") + '">' + icon + "</span> ";
                   } else {
-                    html += "— ";
+                    const prefix = Number.isInteger(run.run_number) ? "Run " + run.run_number + ": " : "";
+                    html += '<span title="' + prefix + 'No result for this assertion">—</span> ';
                   }
                 }
                 html += "</td>";
