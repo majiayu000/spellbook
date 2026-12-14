@@ -94,6 +94,49 @@ class ThreadsAnalyzeRunLogTests(unittest.TestCase):
             self.assertIn("spawned_agents_total: 1", result.stdout)
             self.assertIn("single_agent_fallbacks: 1", result.stdout)
 
+    def test_counts_queue_gate_truth_level_once_in_both_reports(self):
+        with TemporaryDirectory() as temp_dir:
+            log_path = Path(temp_dir) / "run-log.jsonl"
+            refresh = {
+                "owner_lane": "coordinator",
+                "policy": "continue",
+                "origin_main_sha": "a" * 40,
+                "local_base_sha": "a" * 40,
+                "stale_base": False,
+            }
+            records = [
+                {"queue_gate": {"truth_level": "D", "remote_refresh": refresh}},
+                {"queue_gate": {"truth_level": "D", "remote_refresh": refresh}, "truth_level": "D"},
+                {"truth_level": "A"},
+                {"queue_gate": {"remote_refresh": refresh}},
+            ]
+            log_path.write_text("".join(json.dumps(row) + "\n" for row in records), encoding="utf-8")
+
+            result = self.run_script(log_path, "--format", "json")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            payload = json.loads(result.stdout)
+            self.assertEqual(payload["records_total"], 4)
+            self.assertEqual(payload["truth_levels"], {"D": 2, "A": 1})
+
+            result = self.run_script(log_path)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("truth_levels:\n  D: 2\n  A: 1\n", result.stdout)
+
+    def test_nested_level_does_not_override_or_expose_unrecognized_values(self):
+        with TemporaryDirectory() as temp_dir:
+            log_path = Path(temp_dir) / "run-log.jsonl"
+            records = [
+                {"truth_level": "B", "queue_gate": {"truth_level": "C"}},
+                {"queue_gate": {"truth_level": "not a level"}},
+                {"queue_gate": {"truth_level": ["D"]}},
+                {"queue_gate": None},
+            ]
+            log_path.write_text("".join(json.dumps(row) + "\n" for row in records), encoding="utf-8")
+
+            result = self.run_script(log_path, "--format", "json")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout)["truth_levels"], {"B": 1})
+
     def test_matches_writer_spawn_and_gate_semantics(self):
         with TemporaryDirectory() as temp_dir:
             log_path = Path(temp_dir) / "run-log.jsonl"
