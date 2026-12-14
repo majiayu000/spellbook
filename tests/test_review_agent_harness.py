@@ -415,10 +415,28 @@ class ReviewAgentHarnessTests(unittest.TestCase):
             )
             evidence_path.write_text(collected.stdout, encoding="utf-8")
             evidence = json.loads(collected.stdout)
-            self.write_json(
-                findings_path,
-                bind_findings_to_evidence(findings_document(), evidence),
-            )
+            document = bind_findings_to_evidence(findings_document(), evidence)
+            learning = next(row for row in document["dimensions"] if row["id"] == "learning-retention")
+            learning["score"] = 0
+            document["verification_runs"].extend([
+                {
+                    "id": "initial-test",
+                    "purpose": "mapped_check",
+                    "result": "passes",
+                    "exit_code": 0,
+                    "final_state": False,
+                    "summary": "The initial check passed before the edit.",
+                },
+                {
+                    "id": "remote-check",
+                    "purpose": "final_recheck",
+                    "result": "unavailable",
+                    "exit_code": None,
+                    "final_state": False,
+                    "summary": "No remote runner was available.",
+                },
+            ])
+            self.write_json(findings_path, document)
 
             completed = run_script(
                 "render_report.py",
@@ -443,7 +461,11 @@ class ReviewAgentHarnessTests(unittest.TestCase):
             self.assertIn("# Agent Harness Review", report)
             self.assertIn("## Fifteen Checks", report)
             self.assertIn("No overall score is computed", report)
+            self.assertIn("| learning-retention | 0/100 |", report)
             self.assertIn("## Verification Runs", report)
+            self.assertIn("| initial-test | mapped_check | passes | 0 | False |", report)
+            self.assertIn("| remote-check | final_recheck | unavailable |  | False |", report)
+            self.assertIn("| targeted-test | targeted_reproduction | supports | 1 | True |", report)
             self.assertIn("The final state was not rechecked", report)
             run_script(
                 "render_report.py",
