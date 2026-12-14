@@ -13,6 +13,8 @@ curated for user-facing impact instead of being a raw commit dump.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-14
+
 Use this section for notable changes after the latest numbered release.
 
 ### Added
