@@ -209,8 +209,13 @@ def render_text(features: list[dict[str, object]], capacity: float) -> str:
     ]
     for index, feature in enumerate(ranked, 1):
         selected = "yes" if feature["selected"] else "no"
+        # Quoted CSV names can contain both line breaks and table separators.
+        name = " ".join(str(feature["name"]).splitlines())
+        if "|" in name:
+            # Escape backslashes first so a literal backslash before a pipe survives.
+            name = name.replace("\\", "\\\\").replace("|", r"\|")
         lines.append(
-            f"| {index} | {feature['name']} | {feature['rice_score']} | "
+            f"| {index} | {name} | {feature['rice_score']} | "
             f"{feature['bucket']} | {feature['effort']} | {selected} |"
         )
     return "\n".join(lines)

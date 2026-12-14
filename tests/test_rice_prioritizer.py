@@ -239,3 +239,35 @@ def test_bom_and_quoted_csv_match_plain_input(tmp_path):
     assert plain.returncode == bom.returncode == 0, bom.stderr
     assert plain.stdout == bom.stdout
     assert [r["name"] for r in json.loads(bom.stdout)["roadmap"]] == ["Import, preview"]
+
+
+@pytest.mark.parametrize(("name", "shown"), [
+    ("Import | Preview", r"Import \| Preview"),
+    (r"Filter \| Archive", r"Filter \\\| Archive"),
+    ("Search\nHistory", "Search History"),
+    ("Search\rHistory", "Search History"),
+    ("导入\r\n预览 | 保存", r"导入 预览 \| 保存"),
+    (r"Path C:\Tools", r"Path C:\Tools"),
+])
+def test_text_keeps_feature_name_in_one_table_cell(tmp_path, name, shown):
+    rows = [{**VALID_ROW, "name": name, "reach": "200"}, VALID_ROW]
+    result = run_cli(tmp_path, rows, "text")
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.endswith(
+        f"| 1 | {shown} | 320.0 | fill-in | 1.0 | yes |\n"
+        "| 2 | Valid feature | 160.0 | fill-in | 1.0 | no |\n"
+    )
+
+
+def test_json_and_csv_keep_original_feature_names(tmp_path):
+    name = "导入\\|预览\nApproval | Review"
+    rows = [{**VALID_ROW, "name": name}]
+    as_json = run_cli(tmp_path, rows, "json")
+    as_csv = run_cli(tmp_path, rows, "csv")
+
+    assert as_json.returncode == 0, as_json.stderr
+    assert as_csv.returncode == 0, as_csv.stderr
+    payload = json.loads(as_json.stdout)
+    assert payload["features"][0]["name"] == payload["roadmap"][0]["name"] == name
+    assert next(csv.DictReader(as_csv.stdout.splitlines(keepends=True)))["name"] == name
