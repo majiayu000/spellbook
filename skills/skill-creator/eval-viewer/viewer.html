@@ -634,7 +634,7 @@
   <div class="done-overlay" id="done-overlay">
     <div class="done-card">
       <h2>Review Complete</h2>
-      <p>Your feedback has been saved. Go back to your Claude Code session and tell Claude you're done reviewing.</p>
+      <p id="done-message"></p>
       <div class="btn-row">
         <button onclick="closeDoneDialog()">OK</button>
       </div>
@@ -652,6 +652,9 @@
     let feedbackMap = {};  // run_id -> feedback text
     let currentIndex = 0;
     let visitedRuns = new Set();
+    let saveTimeout = null;
+    let submitted = false;
+    let saveQueue = Promise.resolve();
 
     // ---- Init ----
     async function init() {
@@ -666,6 +669,7 @@
           const resp = await fetch("/api/feedback");
           const data = await resp.json();
           if (data.reviews) {
+            submitted = data.status === "complete";
             for (const r of data.reviews) feedbackMap[r.run_id] = r.feedback;
           }
         } catch { /* first run, no feedback yet */ }
@@ -676,8 +680,8 @@
 
       // Wire up feedback auto-save
       const textarea = document.getElementById("feedback");
-      let saveTimeout = null;
       textarea.addEventListener("input", () => {
+        submitted = false;
         clearTimeout(saveTimeout);
         document.getElementById("feedback-status").textContent = "";
         saveTimeout = setTimeout(() => saveCurrentFeedback(), 800);
@@ -686,6 +690,7 @@
 
     // ---- Navigation ----
     function navigate(delta) {
+      if (document.getElementById("done-btn").disabled) return;
       const newIndex = currentIndex + delta;
       if (newIndex >= 0 && newIndex < EMBEDDED_DATA.runs.length) {
         saveCurrentFeedback();
@@ -991,7 +996,23 @@
     }
 
     // ---- Feedback (saved to server -> feedback.json) ----
+    // The server replaces the entire file. A draft must never land after Submit.
+    function postFeedback(body) {
+      const request = saveQueue.then(async () => {
+        const response = await fetch("/api/feedback", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body,
+        });
+        if (!response.ok) throw new Error("Feedback write failed");
+      });
+      saveQueue = request.catch(() => {}); // A failed draft must not block submission.
+      return request;
+    }
+
     function saveCurrentFeedback() {
+      clearTimeout(saveTimeout);
+      if (submitted) return;
       const run = EMBEDDED_DATA.runs[currentIndex];
       const text = document.getElementById("feedback").value;
 
@@ -1009,13 +1030,11 @@
         }
       }
 
-      fetch("/api/feedback", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reviews, status: "in_progress" }),
-      }).then(() => {
+      postFeedback(JSON.stringify({ reviews, status: "in_progress" })).then(() => {
+        if (submitted) return;
         document.getElementById("feedback-status").textContent = "Saved";
       }).catch(() => {
+        if (submitted) return;
         // Static mode or server unavailable — no-op on auto-save,
         // feedback will be downloaded on final submit
         document.getElementById("feedback-status").textContent = "Will download on submit";
@@ -1024,6 +1043,12 @@
 
     // ---- Done ----
     function showDoneDialog() {
+      const doneBtn = document.getElementById("done-btn");
+      if (doneBtn.disabled) return;
+      clearTimeout(saveTimeout);
+      doneBtn.disabled = true;
+      document.getElementById("feedback").readOnly = true;
+      submitted = true;
       // Save current textarea to feedbackMap (but don't POST yet)
       const run = EMBEDDED_DATA.runs[currentIndex];
       const text = document.getElementById("feedback").value;
@@ -1041,11 +1066,9 @@
         reviews.push({ run_id: r.id, feedback: feedbackMap[r.id] || "", timestamp: ts });
       }
       const payload = JSON.stringify({ reviews, status: "complete" }, null, 2);
-      fetch("/api/feedback", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: payload,
-      }).then(() => {
+      const message = document.getElementById("done-message");
+      postFeedback(payload).then(() => {
+        message.textContent = "Your feedback has been saved. Go back to your Claude Code session and tell Claude you're done reviewing.";
         document.getElementById("done-overlay").classList.add("visible");
       }).catch(() => {
         // Server not available (static mode) — download as file
@@ -1054,15 +1077,26 @@
         const a = document.createElement("a");
         a.href = url;
         a.download = "feedback.json";
-        a.click();
-        URL.revokeObjectURL(url);
+        try {
+          a.click();
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+        message.textContent =
+          "Server save unavailable. Check your downloads for feedback.json and share it with your reviewer. If missing, submit again.";
         document.getElementById("done-overlay").classList.add("visible");
+      }).catch(() => {
+        submitted = false;
+        closeDoneDialog();
+        document.getElementById("feedback-status").textContent =
+          "Feedback not saved. Submit again.";
       });
     }
 
     function closeDoneDialog() {
-      // Reset status back to in_progress
-      saveCurrentFeedback();
+      // Acknowledging or browsing is not an edit. Only new input reopens the draft.
+      document.getElementById("done-btn").disabled = false;
+      document.getElementById("feedback").readOnly = false;
       document.getElementById("done-overlay").classList.remove("visible");
     }
 
