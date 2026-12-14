@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -154,6 +155,41 @@ def test_unknown_is_not_zero_or_missing():
     raw["unknown"] = []
     assert summarize.check_json("trends", json.dumps(raw)) == ["unknown"]
     assert summarize.check_json("trends", "unavailable") == ["invalid JSON"]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="requires Node, not Playwright")
+def test_finder_pairs_visible_names_and_gains_through_reset():
+    script = r"""
+const assert = require('node:assert/strict');
+const { finder } = require('./evals/outcomes/browser.cjs');
+
+async function failures(initial, filtered, restored) {
+  const views = [initial, filtered, 'No matches', restored];
+  const page = {
+    locator: () => ({ innerText: () => views.shift() }),
+    fill() {}, waitForTimeout() {}, click() {}, inputValue: () => ''
+  };
+  const failed = [];
+  await finder(page, (name, ok) => { if (!ok) failed.push(name); });
+  return failed;
+}
+
+(async () => {
+  const one = 'dmtrKovalenko/fframes +1,789';
+  const rows = ['rustdesk/rustdesk +1,575', 'magnitudedev/\nmagnitude +6,347', one];
+  const good = rows.join('\n');
+  const reversed = '+1,789 stars dmtrKovalenko/fframes\n6347 magnitudedev/magnitude\n1575 rustdesk/rustdesk';
+  const swapped = good.replace('1,575', '6,347').replace('magnitude +6,347', 'magnitude +1,575');
+  assert.deepEqual(await failures(good, one, reversed), []);
+  assert.deepEqual(await failures(swapped, one, good), ['initial']);
+  assert.deepEqual(await failures(good, one, swapped), ['restore']);
+  assert.deepEqual(await failures(good, one.replace('1,789', '1,575'), good), ['filter']);
+  const detached = 'rustdesk/rustdesk magnitudedev/magnitude dmtrKovalenko/fframes 1575 6347 1789';
+  assert.deepEqual(await failures(detached, one, good + '\n6347'), ['initial', 'restore']);
+  assert.deepEqual(await failures(good.replace('1,575', '11,575'), one, good), ['initial']);
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+    subprocess.run(["node", "-e", script], cwd=run.ROOT, check=True)
 
 
 def visual_fixture(tmp_path):
