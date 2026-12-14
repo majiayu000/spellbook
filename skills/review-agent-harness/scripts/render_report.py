@@ -28,7 +28,7 @@ from validate_findings import CHECK_IDS, DIMENSION_IDS, validate_document
 
 def _cell(value: object) -> str:
     return (
-        str(value or "")
+        str("" if value is None else value)
         .replace("&", "&amp;")
         .replace("<", "&lt;")
         .replace(">", "&gt;")
