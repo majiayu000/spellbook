@@ -89,6 +89,32 @@ class RepoFilmTests(unittest.TestCase):
         self.assertGreater(b["head"][1], b["head"][0])        # the camera follows the head
         return beats
 
+    def test_bad_explicit_map_stops_before_project_setup(self):
+        root = self.repo.parent
+        kit = root / "kit"
+        (kit / "node_modules" / "playwright").mkdir(parents=True)
+        (kit / "render.mjs").touch()
+        out = root / "existing project"
+        (out / "node_modules" / "tone").mkdir(parents=True)
+        (out / "package.json").write_text('{"name":"repo-film"}', encoding="utf-8")
+        scene = out / "scene.html"
+        scene.write_text("my edits", encoding="utf-8")
+        for option in ([], [str(root / "missing map.html")], [str(kit)]):
+            with self.subTest(option=option):
+                result = subprocess.run(
+                    ["node", str(SKILL / "scripts" / "make.mjs"),
+                     "--repo", str(self.repo), "--since", "2026-01-01",
+                     "--until", "2027-01-01", "--out", str(out),
+                     "--sheet-only", "--map", *option],
+                    env={**self.env, "MOTION_KIT": str(kit)},
+                    capture_output=True, text=True, check=False,
+                )
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("--map", result.stderr)
+                self.assertEqual(scene.read_text(encoding="utf-8"), "my edits")
+                self.assertFalse((out / "assets").exists())
+                self.assertFalse(list(out.glob("template-backup-*")))
+
     def test_max_keeps_newest_commits_across_interleaved_branches(self):
         self.commit("feat: base")
         self.git("checkout", "-q", "-b", "side")
