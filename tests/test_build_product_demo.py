@@ -663,6 +663,49 @@ def test_probe_validates_average_frame_rate_for_variable_rate_media(tmp_path: Pa
     assert any("frame rate is 15.0" in error for error in report["errors"])
 
 
+@pytest.mark.parametrize(
+    ("rate", "duration", "error"),
+    [
+        ("299/10", 59.9, None),
+        ("301/10", 60.1, None),
+        ("29899999/1000000", 59.9, "frame rate"),
+        ("30100001/1000000", 60.1, "frame rate"),
+        ("299/10", 59.899999, "duration"),
+        ("301/10", 60.100001, "duration"),
+    ],
+)
+def test_probe_includes_decimal_tolerance_endpoints(
+    tmp_path: Path, rate: str, duration: float, error: str | None
+) -> None:
+    media = tmp_path / "demo.mp4"
+    media.write_bytes(b"video")
+    stdout = io.StringIO()
+    argv = [
+        "probe_demo_media.py", str(media), "--expect-fps", "30",
+        "--expect-duration", "60", "--duration-tolerance", "0.1",
+    ]
+    with (
+        mock.patch.object(sys, "argv", argv),
+        mock.patch.object(PROBE.shutil, "which", return_value="/usr/bin/ffprobe"),
+        mock.patch.object(
+            PROBE.subprocess,
+            "run",
+            return_value=_ffprobe_result(average_frame_rate=rate, duration=duration),
+        ),
+        mock.patch.object(sys, "stdout", stdout),
+    ):
+        result = PROBE.main()
+
+    report = json.loads(stdout.getvalue())
+    assert result == (0 if error is None else 1)
+    assert report["valid"] == (error is None)
+    if error is None:
+        assert report["errors"] == []
+    else:
+        assert len(report["errors"]) == 1
+        assert report["errors"][0].startswith(error)
+
+
 def test_probe_refuses_to_overwrite_media_with_report(tmp_path: Path) -> None:
     media = tmp_path / "demo.mp4"
     media.write_bytes(b"video")
