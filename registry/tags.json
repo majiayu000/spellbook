@@ -1,5 +1,5 @@
 {
-  "total_skills": 121,
+  "total_skills": 122,
   "total_tags": 37,
   "tag_counts": {
     "3d-modeling": 2,
@@ -22,7 +22,7 @@
     "harmonyos": 1,
     "javascript": 9,
     "multi-ai": 7,
-    "observability": 3,
+    "observability": 4,
     "performance": 9,
     "product-management": 4,
     "prompt": 3,
@@ -247,6 +247,7 @@
     ],
     "observability": [
       "codex-log-guard",
+      "metric-reconciliation",
       "observability-sre",
       "structured-logging-lite"
     ],
