@@ -87,7 +87,7 @@
         const idx = item.origIdx;
         const tr = document.createElement('tr');
         tr.innerHTML = `
-          <td><textarea class="query-input" onchange="updateQuery(${idx}, this.value)">${escapeHtml(item.query)}</textarea></td>
+          <td><textarea class="query-input" id="eval-query-${idx}" onchange="updateQuery(${idx}, this.value)">${escapeHtml(item.query)}</textarea></td>
           <td>
             <label class="toggle">
               <input type="checkbox" ${item.should_trigger ? 'checked' : ''} onchange="updateTrigger(${idx}, this.checked)">
@@ -115,8 +115,7 @@
     function addRow() {
       evalItems.push({ query: '', should_trigger: true });
       render();
-      const inputs = document.querySelectorAll('.query-input');
-      inputs[inputs.length - 1].focus();
+      document.getElementById(`eval-query-${evalItems.length - 1}`).focus();
     }
 
     function updateSummary() {
