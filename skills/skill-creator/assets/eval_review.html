@@ -35,6 +35,7 @@
     .btn-delete { background: #c44; color: white; padding: 0.3rem 0.6rem; border: none; border-radius: 4px; cursor: pointer; font-size: 0.75rem; font-family: 'Poppins', sans-serif; }
     .btn-delete:hover { background: #a33; }
     .summary { margin-top: 1rem; color: #b0aea5; font-size: 0.875rem; }
+    #export-warning:not(:empty) { margin-bottom: 1rem; color: #8f2929; overflow-wrap: anywhere; white-space: pre-wrap; }
   </style>
 </head>
 <body>
@@ -46,6 +47,7 @@
     <button class="btn btn-export" onclick="exportEvalSet()">Export Eval Set</button>
   </div>
 
+  <p id="export-warning" role="alert"></p>
   <table>
     <thead>
       <tr>
@@ -119,6 +121,7 @@
     }
 
     function updateSummary() {
+      document.getElementById('export-warning')?.replaceChildren();
       const trigger = evalItems.filter(i => i.should_trigger).length;
       const noTrigger = evalItems.filter(i => !i.should_trigger).length;
       document.getElementById('summary').textContent =
@@ -128,6 +131,16 @@
     function exportEvalSet() {
       const valid = evalItems.filter(i => i.query.trim() !== '');
       const data = valid.map(i => ({ query: i.query.trim(), should_trigger: i.should_trigger }));
+      // run_eval groups results by the exported query text, not by row.
+      const labels = new Map();
+      for (const { query, should_trigger } of data) {
+        if (labels.has(query) && labels.get(query) !== should_trigger) {
+          document.getElementById('export-warning').textContent =
+            'This query is marked both Yes and No. Change its label, edit the text, or remove one copy before exporting:\n' + query;
+          return;
+        }
+        labels.set(query, should_trigger);
+      }
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
