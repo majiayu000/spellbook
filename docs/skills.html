@@ -484,6 +484,7 @@ function renderGrid() {
   for (const skill of list) {
     const card = el('button', 'card');
     card.type = 'button';
+    card.setAttribute('data-skill', skill.name);
     const cat = el('div', 'cat');
     cat.append(el('span', null, skill.category));
     if (skill.language === 'zh') cat.append(el('span', 'lang', '中文'));
@@ -497,6 +498,7 @@ function renderGrid() {
 }
 
 function openModal(skill) {
+  modal.setAttribute('data-skill', skill.name);
   modal.replaceChildren();
   const close = el('button', 'close-x', '×');
   close.type = 'button';
@@ -556,6 +558,10 @@ function closeModal() {
   backdrop.hidden = true;
   updateTiers();
   document.body.style.overflow = '';
+  // A tag click can rebuild the grid while the dialog is open.
+  const name = modal.getAttribute('data-skill');
+  const card = Array.from(grid.children).find(node => node.getAttribute('data-skill') === name);
+  (card || searchEl).focus();
 }
 
 function copyText(text, btn) {
