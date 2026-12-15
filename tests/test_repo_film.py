@@ -89,6 +89,32 @@ class RepoFilmTests(unittest.TestCase):
         self.assertGreater(b["head"][1], b["head"][0])        # the camera follows the head
         return beats
 
+    def test_bad_explicit_map_stops_before_project_setup(self):
+        root = self.repo.parent
+        kit = root / "kit"
+        (kit / "node_modules" / "playwright").mkdir(parents=True)
+        (kit / "render.mjs").touch()
+        out = root / "existing project"
+        (out / "node_modules" / "tone").mkdir(parents=True)
+        (out / "package.json").write_text('{"name":"repo-film"}', encoding="utf-8")
+        scene = out / "scene.html"
+        scene.write_text("my edits", encoding="utf-8")
+        for option in ([], [str(root / "missing map.html")], [str(kit)]):
+            with self.subTest(option=option):
+                result = subprocess.run(
+                    ["node", str(SKILL / "scripts" / "make.mjs"),
+                     "--repo", str(self.repo), "--since", "2026-01-01",
+                     "--until", "2027-01-01", "--out", str(out),
+                     "--sheet-only", "--map", *option],
+                    env={**self.env, "MOTION_KIT": str(kit)},
+                    capture_output=True, text=True, check=False,
+                )
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("--map", result.stderr)
+                self.assertEqual(scene.read_text(encoding="utf-8"), "my edits")
+                self.assertFalse((out / "assets").exists())
+                self.assertFalse(list(out.glob("template-backup-*")))
+
     def test_max_keeps_newest_commits_across_interleaved_branches(self):
         self.commit("feat: base")
         self.git("checkout", "-q", "-b", "side")
@@ -115,6 +141,39 @@ class RepoFilmTests(unittest.TestCase):
         commits = self.lanes("--max", "2")["commits"]
         self.assertEqual([c["label"] for c in commits], ["middle", "tip"])
         self.assertEqual([c["p"] for c in commits], [[], [0]])
+
+    def test_side_only_window_keeps_parallel_history_separate(self):
+        self.commit("feat: base")
+        self.git("checkout", "-q", "-b", "work")
+        self.commit("feat: shared")
+        self.git("checkout", "-q", "-b", "side")
+        self.commit("feat: side one")
+        self.commit("feat: side two")
+        self.git("checkout", "-q", "work")
+        self.commit("feat: work one")
+        self.commit("feat: work two")
+        self.merge("side")
+
+        # main is outside the window. The merge's first-parent chain
+        # is the unique longest visible chain, including the shared fork.
+        night = self.lanes("--since", "2026-11-10 20:01:30")
+        rows = night["commits"]
+        self.assertEqual([c["lane"] for c in rows], [0, 1, 1, 0, 0, 0])
+        self.assertEqual(rows[-1]["p"], [4, 2])
+        self.assertEqual([s["n"] for s in night["segments"]], [2])
+        self.assertEqual(night["segments"][0]["name"], "side")
+
+    def test_side_only_window_does_not_join_unrelated_tips(self):
+        self.commit("feat: base")
+        self.git("checkout", "-q", "-b", "short")
+        self.commit("feat: short")
+        self.git("checkout", "-q", "-b", "long", "main")
+        self.commit("feat: long one")
+        self.commit("feat: long two")
+
+        rows = self.lanes("--since", "2026-11-10 20:01:30")["commits"]
+        self.assertEqual([c["lane"] for c in rows], [1, 0, 0])
+        self.assertEqual([c["p"] for c in rows], [[], [], [1]])
 
     def test_nonpositive_max_is_rejected(self):
         self.commit("feat: base")

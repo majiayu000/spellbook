@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from append_run_log import default_log_path
-from run_log_schema import nested_get, valid_spawned_agents
+from run_log_schema import ALLOWED_TRUTH_LEVELS, nested_get, valid_spawned_agents
 
 
 JSONValue = None | bool | int | float | str | list["JSONValue"] | dict[str, "JSONValue"]
@@ -142,6 +142,12 @@ def summarize(path: Path) -> RunLogSummary:
             ("repo", summary.repos),
         ):
             value = _string(record.get(field_name))
+            if field_name == "truth_level" and value is None:
+                # The writer also accepts a level specified only on the queue gate.
+                gate = _as_object(record.get("queue_gate"))
+                level = _string(gate.get("truth_level"))
+                if level in ALLOWED_TRUTH_LEVELS:
+                    value = level
             if value:
                 counter[value] += 1
         for code in _as_list(record.get("failure_codes")):
