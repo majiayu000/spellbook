@@ -36,7 +36,18 @@ def main():
     topo = {r[0]: i for i, r in enumerate(rows)}
     cs = [{'h': h, 'p': p.split(), 'ts': int(ts), 's': s, 'main': h in fp} for h, p, ts, s in rows]
     if not any(c['main'] for c in cs):      # window is all side work: treat the longest first-parent chain as main
-        for c in cs: c['main'] = True
+        # Rows still have parents before children (even after --max).
+        # Use only first parents. For tied lengths, keep the first tip
+        # in this same topological order.
+        length = {}
+        for c in cs:
+            parent = c['p'][0] if c['p'] else None
+            length[c['h']] = 1 + length.get(parent, 0)
+        tip = max(length, key=length.get)
+        while tip in topo:
+            c = cs[topo[tip]]
+            c['main'] = True
+            tip = c['p'][0] if c['p'] else None
     cs.sort(key=lambda c: (c['ts'], topo[c['h']]))
     X = {c['h']: i for i, c in enumerate(cs)}
     # side segments: chains of non-main commits along first parents
