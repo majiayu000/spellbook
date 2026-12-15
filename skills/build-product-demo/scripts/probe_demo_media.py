@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import shutil
 import subprocess
 import sys
@@ -38,6 +39,14 @@ def frame_rate(value: object) -> float | None:
         return float(Fraction(value))
     except (ValueError, ZeroDivisionError):
         return None
+
+
+def outside_tolerance(actual: float, expected: float, tolerance: float) -> bool:
+    # Compare the reported decimals exactly. In binary, 30.1 - 30 is
+    # slightly greater than 0.1; adding an epsilon would admit real overruns.
+    if not all(math.isfinite(n) for n in (actual, expected, tolerance)):
+        return True
+    return abs(Fraction(str(actual)) - Fraction(str(expected))) > Fraction(str(tolerance))
 
 
 def paths_alias(first: Path, second: Path) -> bool:
@@ -126,7 +135,7 @@ def main() -> int:
         if args.expect_video_codec and video_stream.get("codec_name") != args.expect_video_codec:
             errors.append(f"video codec is {video_stream.get('codec_name')}, expected {args.expect_video_codec}")
         if args.expect_fps is not None:
-            if fps is None or abs(fps - args.expect_fps) > args.fps_tolerance:
+            if fps is None or outside_tolerance(fps, args.expect_fps, args.fps_tolerance):
                 errors.append(f"frame rate is {fps}, expected {args.expect_fps} +/- {args.fps_tolerance}")
 
     if args.expect_audio_codec:
@@ -139,7 +148,7 @@ def main() -> int:
     else:
         if (
             args.expect_duration is not None
-            and abs(duration - args.expect_duration) > args.duration_tolerance
+            and outside_tolerance(duration, args.expect_duration, args.duration_tolerance)
         ):
             errors.append(
                 f"duration is {duration:.3f}s, expected {args.expect_duration:.3f}s "
