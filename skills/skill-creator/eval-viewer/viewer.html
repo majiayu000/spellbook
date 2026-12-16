@@ -888,11 +888,13 @@
       // Assertions list
       html += '<ul class="assertion-list">';
       for (const exp of expectations) {
-        const statusClass = exp.passed ? "pass" : "fail";
-        const statusIcon = exp.passed ? "\u2713" : "\u2717";
+        // Missing or non-boolean verdicts are neither passes nor failures.
+        const graded = typeof exp.passed === "boolean";
+        const statusClass = !graded ? "unknown" : exp.passed ? "pass" : "fail";
+        const statusIcon = !graded ? "—" : exp.passed ? "\u2713" : "\u2717";
         html += '<li class="assertion-item">';
         html += '<span class="assertion-status ' + statusClass + '">' + statusIcon + '</span>';
-        html += '<span>' + escapeHtml(exp.text) + '</span>';
+        html += '<span>' + (graded ? "" : "Not graded: ") + escapeHtml(exp.text) + '</span>';
         if (exp.evidence) {
           html += '<div class="assertion-evidence">' + escapeHtml(exp.evidence) + '</div>';
         }
@@ -1288,7 +1290,10 @@
                 html += "<td>";
                 for (const run of runsByConfig.get(config)) {
                   const exp = (run.expectations || []).find(e => e.text === assertionText);
-                  if (exp) {
+                  if (exp && typeof exp.passed !== "boolean") {
+                    const evidence = exp.evidence ? ": " + escapeHtml(exp.evidence).replace(/"/g, "&quot;") : "";
+                    html += '<span title="Run ' + run.run_number + ': Not graded' + evidence + '">—</span> ';
+                  } else if (exp) {
                     const cls = exp.passed ? "benchmark-delta-positive" : "benchmark-delta-negative";
                     const icon = exp.passed ? "\u2713" : "\u2717";
                     html += '<span class="' + cls + '" title="Run ' + run.run_number + ': ' + escapeHtml(exp.evidence || "") + '">' + icon + "</span> ";

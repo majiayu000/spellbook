@@ -196,6 +196,45 @@ class BenchmarkTokenTests(unittest.TestCase):
         return completed.stdout
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is needed to exercise the viewer")
+    def test_unknown_verdict_is_neutral_in_outputs_and_benchmark(self):
+        expectations = [
+            {"text": "Absent", "evidence": "pending"},
+            {"text": "Unset", "passed": None},
+            {"text": "String", "passed": "false"},
+            {"text": "Number", "passed": 1},
+            {"text": "Valid", "passed": True},
+            {"text": "Failed", "passed": False},
+        ]
+        run = {"eval_id": 1, "configuration": "with_skill", "run_number": 4,
+               "result": {}, "expectations": expectations}
+        report = self.render_viewer({"runs": [run]})
+        for name in ("Absent", "Unset", "String", "Number"):
+            row = report.split("<td>" + name + "</td>", 1)[1].split("</tr>", 1)[0]
+            self.assertIn("Run 4: Not graded", row)
+            self.assertIn(">—</span>", row)
+            self.assertNotIn("benchmark-delta-", row)
+        self.assertIn("Not graded: pending", report)
+        self.assertEqual(report.count(">✓</span>"), 1)
+        self.assertEqual(report.count(">✗</span>"), 1)
+
+        source = VIEWER.read_text(encoding="utf-8")
+        renderer = source.split("    // ---- Grades ----", 1)[1].split("    function toggleGrades", 1)[0]
+        program = (
+            "const els = {}; const document = {getElementById: id => els[id] ||= "
+            "{style:{},classList:{remove(){}},setAttribute(){}}};\n"
+            "const escapeHtml = String;\n"
+            + renderer + "\nrenderGrades(" + json.dumps({"grading": {"expectations": expectations}}) + ");\n"
+            "console.log(els['grades-content'].innerHTML);"
+        )
+        output = subprocess.run(["node", "-e", program], capture_output=True,
+                                text=True, check=True).stdout
+        self.assertEqual(output.count('assertion-status unknown">—'), 4)
+        self.assertIn("Not graded: Absent", output)
+        self.assertIn("pending", output)
+        self.assertIn('assertion-status pass">✓', output)
+        self.assertIn('assertion-status fail">✗', output)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is needed to exercise the viewer")
     def test_viewer_renders_unknown_and_measured_zero_tokens(self):
         self.write_run()
         self.write_run(config="without_skill", timing={"total_tokens": 0})
