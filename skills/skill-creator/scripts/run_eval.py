@@ -242,11 +242,9 @@ def run_eval(
             query_items[query] = item
             if query not in query_triggers:
                 query_triggers[query] = []
-            try:
-                query_triggers[query].append(future.result())
-            except Exception as e:
-                print(f"Warning: query failed: {e}", file=sys.stderr)
-                query_triggers[query].append(False)
+            # A failed worker did not observe a non-trigger. Let result() raise
+            # rather than score an incomplete batch as an ordinary evaluation.
+            query_triggers[query].append(future.result())
 
     for query, triggers in query_triggers.items():
         item = query_items[query]
