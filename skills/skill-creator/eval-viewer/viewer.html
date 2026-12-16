@@ -775,18 +775,19 @@
         const fileDiv = document.createElement("div");
         fileDiv.className = "output-file";
 
-        // Always show file header with download link
         const header = document.createElement("div");
         header.className = "output-file-header";
         const nameSpan = document.createElement("span");
         nameSpan.textContent = file.name;
         header.appendChild(nameSpan);
-        const dlBtn = document.createElement("a");
-        dlBtn.className = "dl-btn";
-        dlBtn.textContent = "Download";
-        dlBtn.download = file.name;
-        dlBtn.href = getDownloadUri(file);
-        header.appendChild(dlBtn);
+        if (file.type !== "error") {
+          const dlBtn = document.createElement("a");
+          dlBtn.className = "dl-btn";
+          dlBtn.textContent = "Download";
+          dlBtn.download = file.name;
+          dlBtn.href = getDownloadUri(file);
+          header.appendChild(dlBtn);
+        }
         fileDiv.appendChild(header);
 
         const content = document.createElement("div");
@@ -941,12 +942,14 @@
         const nameSpan = document.createElement("span");
         nameSpan.textContent = file.name;
         header.appendChild(nameSpan);
-        const dlBtn = document.createElement("a");
-        dlBtn.className = "dl-btn";
-        dlBtn.textContent = "Download";
-        dlBtn.download = file.name;
-        dlBtn.href = getDownloadUri(file);
-        header.appendChild(dlBtn);
+        if (file.type !== "error") {
+          const dlBtn = document.createElement("a");
+          dlBtn.className = "dl-btn";
+          dlBtn.textContent = "Download";
+          dlBtn.download = file.name;
+          dlBtn.href = getDownloadUri(file);
+          header.appendChild(dlBtn);
+        }
         fileDiv.appendChild(header);
 
         const fc = document.createElement("div");
@@ -974,6 +977,11 @@
           a.download = file.name;
           a.textContent = "Download " + file.name;
           fc.appendChild(a);
+        } else if (file.type === "error") {
+          const pre = document.createElement("pre");
+          pre.textContent = file.content;
+          pre.style.color = "var(--red)";
+          fc.appendChild(pre);
         }
 
         fileDiv.appendChild(fc);
