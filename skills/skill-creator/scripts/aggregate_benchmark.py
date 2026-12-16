@@ -190,9 +190,8 @@ def aggregate_results(results: dict) -> dict:
 
         if not runs:
             run_summary[config] = {
-                "pass_rate": {"mean": 0.0, "stddev": 0.0, "min": 0.0, "max": 0.0},
-                "time_seconds": {"mean": 0.0, "stddev": 0.0, "min": 0.0, "max": 0.0},
-                "tokens": dict.fromkeys(("mean", "stddev", "min", "max"))
+                metric: dict.fromkeys(("mean", "stddev", "min", "max"))
+                for metric in ("pass_rate", "time_seconds", "tokens")
             }
             continue
 
@@ -208,27 +207,19 @@ def aggregate_results(results: dict) -> dict:
             else dict.fromkeys(("mean", "stddev", "min", "max"))
         }
 
-    # Calculate delta between the first two configs (if two exist)
-    if len(configs) >= 2:
-        primary = run_summary.get(configs[0], {})
-        baseline = run_summary.get(configs[1], {})
-    else:
-        primary = run_summary.get(configs[0], {}) if configs else {}
-        baseline = {}
-
-    delta_pass_rate = primary.get("pass_rate", {}).get("mean", 0) - baseline.get("pass_rate", {}).get("mean", 0)
-    delta_time = primary.get("time_seconds", {}).get("mean", 0) - baseline.get("time_seconds", {}).get("mean", 0)
-    primary_tokens = primary.get("tokens", {}).get("mean")
-    baseline_tokens = baseline.get("tokens", {}).get("mean")
-    delta_tokens = (
-        f"{primary_tokens - baseline_tokens:+.0f}"
-        if primary_tokens is not None and baseline_tokens is not None else None
-    )
+    # A missing or empty side is not a measured zero.
+    def difference(metric: str, digits: int):
+        if len(configs) < 2:
+            return None
+        primary, baseline = (run_summary[name][metric]["mean"] for name in configs[:2])
+        if primary is None or baseline is None:
+            return None
+        return f"{primary - baseline:+.{digits}f}"
 
     run_summary["delta"] = {
-        "pass_rate": f"{delta_pass_rate:+.2f}",
-        "time_seconds": f"{delta_time:+.1f}",
-        "tokens": delta_tokens
+        "pass_rate": difference("pass_rate", 2),
+        "time_seconds": difference("time_seconds", 1),
+        "tokens": difference("tokens", 0),
     }
 
     return run_summary
@@ -334,15 +325,23 @@ def generate_markdown(benchmark: dict) -> str:
     b_summary = run_summary.get(config_b, {})
     delta = run_summary.get("delta", {})
 
-    # Format pass rate
-    a_pr = a_summary.get("pass_rate", {})
-    b_pr = b_summary.get("pass_rate", {})
-    lines.append(f"| Pass Rate | {a_pr.get('mean', 0)*100:.0f}% ± {a_pr.get('stddev', 0)*100:.0f}% | {b_pr.get('mean', 0)*100:.0f}% ± {b_pr.get('stddev', 0)*100:.0f}% | {delta.get('pass_rate', '—')} |")
+    def format_rate(summary: dict) -> str:
+        stats = summary.get("pass_rate", {})
+        if stats.get("mean") is None:
+            return "N/A"
+        return f"{stats['mean'] * 100:.0f}% ± {stats['stddev'] * 100:.0f}%"
 
-    # Format time
-    a_time = a_summary.get("time_seconds", {})
-    b_time = b_summary.get("time_seconds", {})
-    lines.append(f"| Time | {a_time.get('mean', 0):.1f}s ± {a_time.get('stddev', 0):.1f}s | {b_time.get('mean', 0):.1f}s ± {b_time.get('stddev', 0):.1f}s | {delta.get('time_seconds', '—')}s |")
+    def format_time(summary: dict) -> str:
+        stats = summary.get("time_seconds", {})
+        if stats.get("mean") is None:
+            return "N/A"
+        return f"{stats['mean']:.1f}s ± {stats['stddev']:.1f}s"
+
+    rate_delta = delta.get("pass_rate")
+    time_delta = delta.get("time_seconds")
+    lines.append(f"| Pass Rate | {format_rate(a_summary)} | {format_rate(b_summary)} | {rate_delta if rate_delta is not None else 'N/A'} |")
+    time_label = f"{time_delta}s" if time_delta is not None else "N/A"
+    lines.append(f"| Time | {format_time(a_summary)} | {format_time(b_summary)} | {time_label} |")
 
     # Format tokens
     def format_tokens(summary: dict) -> str:
@@ -430,8 +429,9 @@ def main():
     for config in configs:
         pr = run_summary[config]["pass_rate"]["mean"]
         label = config.replace("_", " ").title()
-        print(f"  {label}: {pr*100:.1f}% pass rate")
-    print(f"  Delta:         {delta.get('pass_rate', '—')}")
+        rate = f"{pr*100:.1f}%" if pr is not None else "N/A"
+        print(f"  {label}: {rate} pass rate")
+    print(f"  Delta:         {delta.get('pass_rate') or 'N/A'}")
 
 
 if __name__ == "__main__":

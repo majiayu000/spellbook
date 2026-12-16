@@ -127,6 +127,43 @@ class BenchmarkTokenTests(unittest.TestCase):
             with self.subTest(results=results):
                 self.assertIsNone(aggregate.aggregate_results(results)["delta"]["tokens"])
 
+    def test_unpaired_pass_rate_and_time_have_no_delta(self):
+        self.write_run(grading_timing={"total_duration_seconds": 12})
+        for empty in (False, True):
+            if empty:
+                (self.root / "eval-1/without_skill/run-1").mkdir(parents=True)
+            with self.subTest(empty=empty):
+                result = subprocess.run([sys.executable, str(SCRIPT), str(self.root)],
+                                        capture_output=True, text=True, check=True)
+                report = json.loads((self.root / "benchmark.json").read_text(encoding="utf-8"))
+                summary = report["run_summary"]
+                self.assertEqual(summary["delta"], dict.fromkeys(("pass_rate", "time_seconds", "tokens")))
+                if empty:
+                    for stat in summary["without_skill"].values():
+                        self.assertEqual(stat, dict.fromkeys(("mean", "stddev", "min", "max")))
+                self.assertIn("Delta:         N/A", result.stdout)
+                markdown = (self.root / "benchmark.md").read_text(encoding="utf-8")
+                self.assertIn("| Pass Rate | 100% ± 0% | N/A | N/A |", markdown)
+                self.assertIn("| Time | 12.0s ± 0.0s | N/A | N/A |", markdown)
+
+    def test_zero_is_an_observed_baseline_and_real_deltas_keep_precision(self):
+        primary = {"pass_rate": 1, "time_seconds": 12, "tokens": 0}
+        zero = dict.fromkeys(primary, 0)
+        self.assertEqual(aggregate.aggregate_results({"a": [primary], "b": [zero]})["delta"],
+                         {"pass_rate": "+1.00", "time_seconds": "+12.0", "tokens": "+0"})
+        for samples in ({}, {"a": [], "b": [primary]}, {"a": [primary], "b": [], "c": [zero]}):
+            self.assertEqual(aggregate.aggregate_results(samples)["delta"],
+                             dict.fromkeys(("pass_rate", "time_seconds", "tokens")))
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is needed to exercise the viewer")
+    def test_viewer_omits_comparison_for_an_empty_baseline(self):
+        self.write_run(grading_timing={"total_duration_seconds": 12})
+        (self.root / "eval-1/without_skill/run-1").mkdir(parents=True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            html = self.render_viewer(self.benchmark())
+        self.assertIn('<strong>Pass Rate</strong></td><td>100% ± 0%</td><td>—</td><td class="">—</td>', html)
+        self.assertIn('<strong>Time (s)</strong></td><td>12.0 ± 0.0</td><td>—</td><td class="">—</td>', html)
+
     def test_cli_emits_json_null_and_readable_markdown(self):
         self.write_run()
         completed = subprocess.run([sys.executable, str(SCRIPT), str(self.root)],

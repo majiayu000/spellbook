@@ -305,7 +305,11 @@ Output from Benchmark mode. Located at `benchmarks/<timestamp>/benchmark.json`.
   - `result`: Nested object with `pass_rate`, `passed`, `total`, `time_seconds`, `tokens`, `errors`
 - `run_summary`: Statistical aggregates per configuration
   - `with_skill` / `without_skill`: Each contains `pass_rate`, `time_seconds`, `tokens` objects with `mean` and `stddev` fields
-  - `delta`: Difference strings like `"+0.50"`, `"+13.0"`, `"+1700"`
+  - `delta`: Difference strings like `"+0.50"`, `"+13.0"`, `"+1700"`.
+    A comparison requires both configurations. When either of the first two
+    configurations is absent or has no loaded runs, all three deltas are
+    `null`. An empty configuration's mean, standard deviation, minimum and
+    maximum are `null` for all metrics. A measured zero stays numeric.
 - `notes`: Freeform observations from the analyzer
 
 **Token measurement contract:** `runs[].result.tokens` uses
