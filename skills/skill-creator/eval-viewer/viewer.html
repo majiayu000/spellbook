@@ -655,13 +655,11 @@
 
     // ---- Init ----
     async function init() {
-      // Load saved feedback from server — but only if this isn't a fresh
-      // iteration (indicated by previous_feedback being present). When
-      // previous feedback exists, the feedback.json on disk is stale from
-      // the prior iteration and should not pre-fill the textareas.
+      // The server saves to this workspace; previous-workspace data is display only.
+      // Preserve the fallback for templates without an explicit restore setting.
       const hasPrevious = Object.keys(EMBEDDED_DATA.previous_feedback || {}).length > 0
         || Object.keys(EMBEDDED_DATA.previous_outputs || {}).length > 0;
-      if (!hasPrevious) {
+      if (EMBEDDED_DATA.restore_feedback ?? !hasPrevious) {
         try {
           const resp = await fetch("/api/feedback");
           const data = await resp.json();
