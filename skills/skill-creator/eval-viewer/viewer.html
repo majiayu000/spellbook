@@ -1076,6 +1076,8 @@
 
     // ---- Keyboard nav ----
     document.addEventListener("keydown", (e) => {
+      // Benchmark has its own scroll area. Never visit outputs behind it.
+      if (!document.getElementById("panel-outputs").classList.contains("active")) return;
       // Don't capture when typing in textarea
       if (e.target.tagName === "TEXTAREA") return;
 
