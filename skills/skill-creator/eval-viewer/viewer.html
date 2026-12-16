@@ -1024,6 +1024,15 @@
 
     // ---- Done ----
     function showDoneDialog() {
+      // Empty feedback counts as approval. Don't silently approve unseen runs.
+      const unseen = EMBEDDED_DATA.runs.reduce((count, item, index) =>
+        visitedRuns.has(index) || Object.prototype.hasOwnProperty.call(feedbackMap, item.id)
+          ? count : count + 1, 0);
+      if (unseen && !window.confirm(
+        `${unseen} ${unseen === 1 ? "run has" : "runs have"} not been reviewed. ` +
+        "Submitting now will mark them complete with no feedback. Submit anyway?"
+      )) return;
+
       // Save current textarea to feedbackMap (but don't POST yet)
       const run = EMBEDDED_DATA.runs[currentIndex];
       const text = document.getElementById("feedback").value;
