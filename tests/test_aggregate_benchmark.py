@@ -45,6 +45,65 @@ class BenchmarkTokenTests(unittest.TestCase):
     def benchmark(self):
         return aggregate.generate_benchmark(self.root, "synthetic-fixture")
 
+    def test_unmeasured_rates_are_not_valid_direct_comparisons(self):
+        known = {"pass_rate": 1, "time_seconds": 5}
+        for value in (None, False, True, "0", [], -1, 1.5):
+            with self.subTest(value=value):
+                bad = {"pass_rate": value, "time_seconds": 5}
+                report = aggregate.aggregate_results({"a": [known, bad], "b": [known]})
+                self.assertIsNone(report["a"]["pass_rate"]["mean"])
+                self.assertIsNone(report["delta"]["pass_rate"])
+                self.assertEqual(report["delta"]["time_seconds"], "+0.0")
+
+    def test_unknown_pass_rate_does_not_lower_a_measured_mean(self):
+        self.write_run()
+        self.write_run(config="without_skill")
+        partial = self.write_run(number=2, timing={"total_tokens": 7})
+        path = partial / "grading.json"
+        grading = json.loads(path.read_text(encoding="utf-8"))
+        grading["expectations"] = [{"text": "Layout", "passed": True, "evidence": "retained"}]
+        for summary in (None, {}, {"pass_rate": None}, {"pass_rate": False},
+                        {"pass_rate": "1"}, {"pass_rate": 2}):
+            with self.subTest(summary=summary):
+                grading["summary"] = summary
+                path.write_text(json.dumps(grading), encoding="utf-8")
+                report = self.benchmark()
+                run = next(r for r in report["runs"] if r["run_number"] == 2)
+                self.assertIsNone(run["result"]["pass_rate"])
+                self.assertIsNone(run["result"]["passed"])
+                self.assertEqual(run["result"]["tokens"], 7)
+                self.assertEqual(run["expectations"], grading["expectations"])
+                stats = report["run_summary"]
+                self.assertIsNone(stats["with_skill"]["pass_rate"]["mean"])
+                self.assertIsNone(stats["delta"]["pass_rate"])
+                self.assertIn("| Pass Rate | N/A |", aggregate.generate_markdown(report))
+
+        grading["summary"] = {"pass_rate": 0, "passed": 0.0, "failed": False, "total": 1}
+        path.write_text(json.dumps(grading), encoding="utf-8")
+        result = next(r["result"] for r in self.benchmark()["runs"] if r["run_number"] == 2)
+        self.assertEqual(result["passed"], 0)
+        self.assertIsNone(result["failed"])
+
+        grading["summary"] = {"pass_rate": 0, "passed": 0, "failed": 1, "total": 1}
+        path.write_text(json.dumps(grading), encoding="utf-8")
+        stats = self.benchmark()["run_summary"]
+        self.assertEqual(stats["with_skill"]["pass_rate"]["mean"], 0.5)
+        self.assertEqual(stats["delta"]["pass_rate"], "-0.50")
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is needed to exercise the viewer")
+    def test_unknown_pass_rate_is_neutral_in_each_eval(self):
+        def row(number, result):
+            return {"eval_id": 1, "run_number": number,
+                    "configuration": "with_skill", "result": result}
+
+        known = row(1, {"pass_rate": 1, "passed": 1, "total": 1})
+        unknown = self.render_viewer({"runs": [known, row(2, {"passed": 1})]})
+        self.assertIn('class="">— (1/—)</td>', unknown)
+        self.assertIn('<td>Avg</td><td class="">—</td>', unknown)
+        zero = self.render_viewer({"runs": [known, row(2, {"pass_rate": 0, "passed": 0, "total": 1})]})
+        self.assertIn('benchmark-delta-negative">0% (0/1)', zero)
+        self.assertIn('<td>Avg</td><td class="">50%</td>', zero)
+
     def test_sibling_tokens_are_read_with_nonzero_grading_duration(self):
         self.write_run(grading_timing={"total_duration_seconds": 12},
                        timing={"total_tokens": 123, "total_duration_seconds": 99})

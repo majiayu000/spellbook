@@ -65,6 +65,11 @@ def calculate_stats(values: list[float]) -> dict:
     }
 
 
+def _pass_rate(value):
+    """Preserve reported zeroes but never count missing or invalid fractions."""
+    return value if type(value) in (int, float) and 0 <= value <= 1 else None
+
+
 def load_run_results(benchmark_dir: Path) -> dict:
     """
     Load all run results from a benchmark directory.
@@ -124,15 +129,21 @@ def load_run_results(benchmark_dir: Path) -> dict:
                     print(f"Warning: Invalid JSON in {grading_file}: {e}")
                     continue
 
-                # Extract metrics
+                # A loaded grading file need not contain a measured pass rate.
+                summary = grading.get("summary")
+                if not isinstance(summary, dict):
+                    summary = {}
                 result = {
                     "eval_id": eval_id,
                     "run_number": run_number,
-                    "pass_rate": grading.get("summary", {}).get("pass_rate", 0.0),
-                    "passed": grading.get("summary", {}).get("passed", 0),
-                    "failed": grading.get("summary", {}).get("failed", 0),
-                    "total": grading.get("summary", {}).get("total", 0),
+                    "pass_rate": _pass_rate(summary.get("pass_rate")),
                 }
+                for field in ("passed", "failed", "total"):
+                    value = summary.get(field)
+                    # Match the viewer: accept safe whole numbers, not booleans.
+                    is_count = (type(value) in (int, float) and 0 <= value < 2**53
+                                and value == int(value))
+                    result[field] = int(value) if is_count else None
 
                 # Resolve tokens independently of duration. None means unmeasured;
                 # zero is a measurement and must not trigger a fallback.
@@ -195,12 +206,13 @@ def aggregate_results(results: dict) -> dict:
             }
             continue
 
-        pass_rates = [r["pass_rate"] for r in runs]
+        pass_rates = [_pass_rate(r.get("pass_rate")) for r in runs]
         times = [r["time_seconds"] for r in runs]
         tokens = [r.get("tokens") for r in runs]
 
         run_summary[config] = {
-            "pass_rate": calculate_stats(pass_rates),
+            "pass_rate": calculate_stats(pass_rates) if all(rate is not None for rate in pass_rates)
+            else dict.fromkeys(("mean", "stddev", "min", "max")),
             "time_seconds": calculate_stats(times),
             # Do not present a partial sample as the whole configuration.
             "tokens": calculate_stats(tokens) if all(t is not None for t in tokens)

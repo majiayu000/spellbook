@@ -312,6 +312,12 @@ Output from Benchmark mode. Located at `benchmarks/<timestamp>/benchmark.json`.
     maximum are `null` for all metrics. A measured zero stays numeric.
 - `notes`: Freeform observations from the analyzer
 
+**Pass-rate measurement contract:** A run without a valid reported fraction
+between 0 and 1 has a null pass rate. Missing counts are null as well; zero
+remains a measurement. A group with an unmeasured rate has no pass-rate
+statistics or comparison against another group. Preserve the individual
+observations, including assertion evidence. Do not infer a score from them.
+
 **Token measurement contract:** `runs[].result.tokens` uses
 `grading.json`'s `timing.total_tokens` first, then the sibling `timing.json`'s
 `total_tokens` when the first value is missing or `null`. Token lookup is
@@ -329,7 +335,7 @@ Markdown renders unknown tokens as `N/A` and the viewer uses `—`. Consumers
 must handle these nulls; complete token measurements retain the numeric shape.
 These rules apply only to tokens, not the other metrics or run discovery.
 
-**Important:** The viewer reads these field names exactly. Using `config` instead of `configuration`, or putting `pass_rate` at the top level of a run instead of nested under `result`, will cause the viewer to show empty/zero values. Always reference this schema when generating benchmark.json manually.
+**Important:** The viewer reads these field names exactly. Using `config` instead of `configuration`, or putting `pass_rate` at the top level of a run instead of nested under `result`, can leave the corresponding viewer fields unavailable. Always reference this schema when generating benchmark.json manually.
 
 ---
 
