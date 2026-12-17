@@ -179,6 +179,32 @@ class BenchmarkTokenTests(unittest.TestCase):
         self.assertIsNone(report["metadata"]["runs_per_configuration"])
         self.assertIn("run counts vary; 3 loaded in total", aggregate.generate_markdown(report))
 
+    @unittest.skipUnless(shutil.which("node"), "Node.js is needed to exercise the viewer")
+    def test_partial_grade_summary_preserves_measured_zeroes(self):
+        source = VIEWER.read_text(encoding="utf-8")
+        renderer = source.split("    // ---- Grades ----", 1)[1].split("    function toggleGrades", 1)[0]
+        program = (
+            "const els = {}; const document = {getElementById: id => els[id] ||= "
+            "{style:{},classList:{remove(){}},setAttribute(){}}};\n"
+            "const escapeHtml = String;\n" + renderer +
+            "\nconst expectations = [{text: 'Count', passed: true, evidence: 'retained'}];\n"
+            "for (const summary of [undefined, {passed: 0, failed: 1, total: 1, pass_rate: 0},"
+            " {passed: 1, failed: null, pass_rate: 1}, {passed: -1, failed: true, total: 2.5, pass_rate: 2}]) {"
+            "renderGrades({grading: {expectations, summary}});"
+            "console.log(els['grades-content'].innerHTML);}"
+        )
+        output = subprocess.run(["node", "-e", program], capture_output=True, text=True, check=True).stdout
+        missing, zero, partial, invalid = output.splitlines()
+        for html in (missing, invalid):
+            self.assertIn("— passed, — failed of —", html)
+            self.assertNotIn("grade-fail", html)
+            self.assertNotIn("grade-pass", html)
+        self.assertIn('grade-fail">0%', zero)
+        self.assertIn("0 passed, 1 failed of 1", zero)
+        self.assertIn('grade-pass">100%', partial)
+        self.assertIn("1 passed, — failed of —", partial)
+        self.assertEqual(output.count("retained"), 4)
+
     def render_viewer(self, benchmark):
         # Run the actual renderer with a minimal DOM; no browser or network required.
         source = VIEWER.read_text(encoding="utf-8")
