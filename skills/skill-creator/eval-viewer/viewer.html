@@ -1197,7 +1197,12 @@
         html += "<h3 style='font-family: Poppins, sans-serif; margin-bottom: 0.75rem;'>Per-Eval Breakdown</h3>";
 
         const hasTime = runs.some(r => r.result && r.result.time_seconds != null);
-        const hasErrors = runs.some(r => r.result && r.result.errors > 0);
+        // errors_encountered includes recoverable errors, not just crashes.
+        function errorCount(run) {
+          const count = run.result?.errors;
+          return Number.isSafeInteger(count) && count >= 0 ? count : null;
+        }
+        const hasErrors = runs.some(run => errorCount(run) > 0);
 
         for (const evalId of evalIds) {
           const evalRuns = runs.filter(r => r.eval_id === evalId);
@@ -1207,7 +1212,7 @@
           html += '<table class="benchmark-table">';
           html += "<thead><tr><th>Config</th><th>Run</th><th>Pass Rate</th>";
           if (hasTime) html += "<th>Time (s)</th>";
-          if (hasErrors) html += "<th>Crashes During Execution</th>";
+          if (hasErrors) html += "<th>Execution Errors</th>";
           html += "</tr></thead>";
           html += "<tbody>";
 
@@ -1233,7 +1238,7 @@
               html += "<td>" + run.run_number + "</td>";
               html += '<td class="' + prClass + '">' + ((r.pass_rate || 0) * 100).toFixed(0) + "% (" + (r.passed || 0) + "/" + (r.total || 0) + ")</td>";
               if (hasTime) html += "<td>" + (r.time_seconds != null ? r.time_seconds.toFixed(1) : "—") + "</td>";
-              if (hasErrors) html += "<td>" + (r.errors || 0) + "</td>";
+              if (hasErrors) html += "<td>" + (errorCount(run) ?? "—") + "</td>";
               html += "</tr>";
             }
 
