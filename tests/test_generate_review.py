@@ -66,6 +66,61 @@ class StaticReviewTests(unittest.TestCase):
         self.assertEqual([r["prompt"] for r in runs[-2:]], ["Fallback", "(No prompt found)"])
         self.assertEqual(runs[-2]["outputs"][0]["content"], "a/without_skill")
 
+    def test_static_review_rejects_flattened_id_collisions_before_writing(self):
+        self.add_run("eval/monthly-summary/with_skill")
+        self.add_run("eval-monthly/summary/with_skill")
+        output = self.workspace / "review.html"
+        feedback = self.workspace / "feedback.json"
+        output.write_text("last good review", encoding="utf-8")
+        feedback.write_text('{"reviews":[]}', encoding="utf-8")
+
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), str(self.workspace), "--static", str(output)],
+            capture_output=True, text=True, timeout=15,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertIn("eval-monthly-summary-with_skill", result.stderr)
+        self.assertIn("eval/monthly-summary/with_skill", result.stderr)
+        self.assertIn("eval-monthly/summary/with_skill", result.stderr)
+        self.assertEqual(output.read_text(encoding="utf-8"), "last good review")
+        self.assertEqual(feedback.read_text(encoding="utf-8"), '{"reviews":[]}')
+
+    def test_previous_workspace_cannot_attach_ambiguous_outputs(self):
+        self.add_run("eval-a/with_skill")
+        previous = self.workspace.parent / "iteration-0"
+        for path in ("eval-a/with_skill", "eval/a-with_skill"):
+            (previous / path / "outputs").mkdir(parents=True)
+        output = self.workspace / "review.html"
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), str(self.workspace),
+             "--previous-workspace", str(previous), "--static", str(output)],
+            capture_output=True, text=True, timeout=15,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertIn("Previous workspace", result.stderr)
+        self.assertIn("eval-a-with_skill", result.stderr)
+        self.assertFalse(output.exists())
+
+    def test_refresh_reports_new_collisions_instead_of_serving_mixed_feedback(self):
+        from runpy import run_path
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+
+        self.add_run("eval-a/with_skill")
+        [run] = self.review_runs()
+        self.assertEqual(run["id"], "eval-a-with_skill")
+        self.add_run("eval/a-with_skill")
+        handler = SimpleNamespace(path="/", workspace=self.workspace,
+                                  benchmark_path=None, skill_name="test", previous={},
+                                  send_error=Mock(), send_response=Mock())
+        run_path(str(SCRIPT))["ReviewHandler"].do_GET(handler)
+        handler.send_error.assert_called_once()
+        self.assertEqual(handler.send_error.call_args.args[0], 409)
+        self.assertIn("eval-a-with_skill", handler.send_error.call_args.kwargs["explain"])
+        handler.send_response.assert_not_called()
+
     def test_repeated_run_does_not_inherit_metadata_above_workspace(self):
         self.add_run("run-2")
         self.metadata(self.workspace.parent, eval_id=9, prompt="Other iteration")
