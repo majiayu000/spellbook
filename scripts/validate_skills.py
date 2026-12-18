@@ -61,6 +61,7 @@ CATEGORY_BY_NAME = {
     "prd-master": "Product Lifecycle",
     "technical-spec": "Product Lifecycle",
     "product-analytics": "Product Lifecycle",
+    "metric-reconciliation": "Product Lifecycle",
     "product-manager-toolkit": "Product Lifecycle",
     "product-ux-expert": "Product Lifecycle",
     "idea-to-product": "Product Lifecycle",
