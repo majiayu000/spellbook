@@ -229,7 +229,7 @@ def embed_file(path: Path) -> dict:
 def load_previous_iteration(workspace: Path) -> dict[str, dict]:
     """Load previous iteration's feedback and outputs.
 
-    Returns a map of run_id -> {"feedback": str, "outputs": list[dict]}.
+    Returns feedback and outputs keyed by run ID, with a flag for submitted blank comments.
     """
     result: dict[str, dict] = {}
 
@@ -242,7 +242,8 @@ def load_previous_iteration(workspace: Path) -> dict[str, dict]:
             feedback_map = {
                 r["run_id"]: r["feedback"]
                 for r in data.get("reviews", [])
-                if r.get("feedback", "").strip()
+                if isinstance(r.get("feedback"), str)
+                and (r["feedback"].strip() or data.get("status") == "complete")
             }
         except (json.JSONDecodeError, OSError, KeyError):
             pass
@@ -251,14 +252,17 @@ def load_previous_iteration(workspace: Path) -> dict[str, dict]:
     prev_runs = find_runs(workspace)
     for run in prev_runs:
         result[run["id"]] = {
-            "feedback": feedback_map.get(run["id"], ""),
+            "feedback": "",
             "outputs": run.get("outputs", []),
         }
 
-    # Also add feedback for run_ids that had feedback but no matching run
+    # Feedback may survive even when the previous output directory is gone.
     for run_id, fb in feedback_map.items():
-        if run_id not in result:
-            result[run_id] = {"feedback": fb, "outputs": []}
+        entry = result.setdefault(run_id, {"feedback": "", "outputs": []})
+        if fb.strip():
+            entry["feedback"] = fb
+        else:
+            entry["completed_without_comment"] = True
 
     return result
 
@@ -273,19 +277,23 @@ def generate_html(
     template_path = Path(__file__).parent / "viewer.html"
     template = template_path.read_text()
 
-    # Build previous_feedback and previous_outputs maps for the template
+    # Keep blank submitted reviews distinct from missing feedback.
     previous_feedback: dict[str, str] = {}
     previous_outputs: dict[str, list[dict]] = {}
+    previous_completed_without_comment: list[str] = []
     if previous:
         for run_id, data in previous.items():
             if data.get("feedback"):
                 previous_feedback[run_id] = data["feedback"]
             if data.get("outputs"):
                 previous_outputs[run_id] = data["outputs"]
+            if data.get("completed_without_comment"):
+                previous_completed_without_comment.append(run_id)
 
     embedded = {
         "skill_name": skill_name,
         "runs": runs,
+        "previous_completed_without_comment": previous_completed_without_comment,
         "previous_feedback": previous_feedback,
         "previous_outputs": previous_outputs,
     }
