@@ -558,26 +558,42 @@ function closeModal() {
   document.body.style.overflow = '';
 }
 
-function copyText(text, btn) {
-  const done = () => {
-    btn.textContent = 'Copied ✓';
-    setTimeout(() => { btn.textContent = 'Copy'; }, 1500);
-  };
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
-  } else {
-    fallbackCopy(text, done);
+async function copyText(text, btn) {
+  if (btn.getAttribute('aria-busy') === 'true') return;
+  btn.setAttribute('aria-busy', 'true');
+  clearTimeout(btn.copyTimer);
+  btn.textContent = 'Copy';
+  let copied = false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      copied = true;
+    }
+  } catch {
+    // Some browsers reject writes outside a secure or permitted context.
   }
+  btn.removeAttribute('aria-busy');
+  if (!btn.isConnected || backdrop.hidden) return;
+  if (!copied) copied = fallbackCopy(text);
+  btn.textContent = copied ? 'Copied ✓' : 'Copy manually';
+  if (!copied) window.getSelection()?.selectAllChildren(btn.previousElementSibling);
+  btn.copyTimer = setTimeout(() => { btn.textContent = 'Copy'; }, 1500);
 }
 
-function fallbackCopy(text, done) {
+function fallbackCopy(text) {
   const area = document.createElement('textarea');
   area.value = text;
   area.style.position = 'fixed';
   area.style.opacity = '0';
   document.body.append(area);
-  area.select();
-  try { document.execCommand('copy'); done(); } finally { area.remove(); }
+  try {
+    area.select();
+    return document.execCommand('copy') === true;
+  } catch {
+    return false;
+  } finally {
+    area.remove();
+  }
 }
 
 function renderAll() {
