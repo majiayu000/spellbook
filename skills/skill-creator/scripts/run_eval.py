@@ -217,6 +217,12 @@ def run_eval(
     model: str | None = None,
 ) -> dict:
     """Run the full eval set and return results."""
+    # An empty result would otherwise look like zero failures to run_loop.
+    if not eval_set:
+        raise ValueError("Provide at least one evaluation query")
+    if runs_per_query < 1:
+        raise ValueError("--runs-per-query must be at least 1")
+
     results = []
 
     with ProcessPoolExecutor(max_workers=num_workers) as executor:
