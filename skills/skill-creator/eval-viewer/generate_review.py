@@ -171,7 +171,7 @@ def embed_file(path: Path) -> dict:
         try:
             content = path.read_text(errors="replace")
         except OSError:
-            content = "(Error reading file)"
+            return {"name": path.name, "type": "error", "content": "(Error reading file)"}
         return {
             "name": path.name,
             "type": "text",
