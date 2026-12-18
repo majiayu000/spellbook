@@ -1262,9 +1262,14 @@
             // Collect all unique assertion texts across all configs
             const allAssertions = [];
             const seen = new Set();
+            const resultsByRun = new Map();
             for (const config of configGroups) {
               for (const run of runsByConfig.get(config)) {
+                const byText = new Map();
+                resultsByRun.set(run, byText);
                 for (const exp of (run.expectations || [])) {
+                  if (!byText.has(exp.text)) byText.set(exp.text, []);
+                  byText.get(exp.text).push(exp);
                   if (!seen.has(exp.text)) {
                     seen.add(exp.text);
                     allAssertions.push(exp.text);
@@ -1287,11 +1292,19 @@
               for (const config of configGroups) {
                 html += "<td>";
                 for (const run of runsByConfig.get(config)) {
-                  const exp = (run.expectations || []).find(e => e.text === assertionText);
-                  if (exp) {
-                    const cls = exp.passed ? "benchmark-delta-positive" : "benchmark-delta-negative";
-                    const icon = exp.passed ? "\u2713" : "\u2717";
-                    html += '<span class="' + cls + '" title="Run ' + run.run_number + ': ' + escapeHtml(exp.evidence || "") + '">' + icon + "</span> ";
+                  const matches = resultsByRun.get(run).get(assertionText);
+                  if (matches) {
+                    // Keep one slot per run, including all grades for repeated text.
+                    const repeated = matches.length > 1;
+                    if (repeated) html += '<span style="white-space: nowrap">[';
+                    matches.forEach((exp, index) => {
+                      const cls = exp.passed ? "benchmark-delta-positive" : "benchmark-delta-negative";
+                      const icon = exp.passed ? "\u2713" : "\u2717";
+                      const ordinal = repeated ? " (" + (index + 1) + "/" + matches.length + ")" : "";
+                      const evidence = escapeHtml(exp.evidence || "").replace(/"/g, "&quot;");
+                      html += '<span class="' + cls + '" title="Run ' + run.run_number + ordinal + ': ' + evidence + '">' + icon + "</span>";
+                    });
+                    html += repeated ? "]</span> " : " ";
                   } else {
                     const prefix = Number.isInteger(run.run_number) ? "Run " + run.run_number + ": " : "";
                     html += '<span title="' + prefix + 'No result for this assertion">—</span> ';

@@ -204,6 +204,33 @@ class BenchmarkTokenTests(unittest.TestCase):
         self.assertIn("<strong>Tokens</strong></td><td>—</td><td>0.0 ± 0.0</td>", html)
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is needed to exercise the viewer")
+    def test_repeated_assertions_preserve_each_grade_inside_its_run(self):
+        def run(config, number, expectations):
+            return {"eval_id": 1, "configuration": config, "run_number": number,
+                    "result": {}, "expectations": expectations}
+
+        valid = {"text": "Layout", "passed": True, "evidence": "left"}
+        failed = {"text": "Layout", "passed": False, "evidence": 'right "margin"'}
+        other = {"text": "Title", "passed": True, "evidence": "heading"}
+        html = self.render_viewer({"runs": [
+            run("with_skill", 1, [valid, other, failed]),
+            run("with_skill", 3, [other]),
+            run("without_skill", 2, [failed, valid]),
+            run("without_skill", 4, [valid]),
+        ]})
+        self.assertEqual(html.count("<td>Layout</td>"), 1)
+        row = html.split("<td>Layout</td>", 1)[1].split("</tr>", 1)[0]
+        first, second = row.split("</td><td>")
+        self.assertIn('Run 1 (1/2): left">✓', first)
+        self.assertIn('Run 1 (2/2): right &quot;margin&quot;">✗', first)
+        self.assertIn('Run 3: No result for this assertion">—', first)
+        self.assertIn('Run 2 (1/2): right &quot;margin&quot;">✗', second)
+        self.assertIn('Run 2 (2/2): left">✓', second)
+        self.assertIn('Run 4: left">✓', second)
+        self.assertNotIn("heading", row)
+        self.assertEqual(row.count("]</span>"), 2)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is needed to exercise the viewer")
     def test_assertions_keep_slots_for_loaded_runs_without_results(self):
         def run(config, number, expectations):
             return {"eval_id": 1, "configuration": config, "run_number": number,
