@@ -23,6 +23,8 @@ LEGACY_CODEX_SKILLS_DIR="${CODEX_HOME:-$HOME/.codex}/skills"
 INSTALL_DIR="$HOME/.spellbook"
 LEGACY_INSTALL_DIR="$HOME/.claude-arsenal"
 TARGET="claude"
+# main follows the development branch; latest or vX.Y.Z pins a release tag.
+SPELLBOOK_VERSION="${SPELLBOOK_VERSION:-main}"
 
 # Print banner
 print_banner() {
@@ -60,29 +62,84 @@ check_prerequisites() {
     success "Prerequisites check passed"
 }
 
+validate_version() {
+    case "$SPELLBOOK_VERSION" in
+        main|latest) return ;;
+    esac
+
+    if [[ ! "$SPELLBOOK_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+        error "Invalid version: $SPELLBOOK_VERSION (expected main, latest, or a release tag such as v0.2.0)"
+    fi
+}
+
+# Turn --version latest into the newest vX.Y.Z tag on the remote.
+resolve_version() {
+    [ "$SPELLBOOK_VERSION" = "latest" ] || return 0
+
+    local tag
+    tag=$(git ls-remote --tags --refs --sort=-version:refname "$REPO_URL" 'v*' \
+        | sed 's#.*refs/tags/##' \
+        | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \
+        | head -n 1) || true
+
+    if [ -z "$tag" ]; then
+        error "Could not find a release tag at $REPO_URL"
+    fi
+
+    SPELLBOOK_VERSION="$tag"
+    info "Latest release: $SPELLBOOK_VERSION"
+}
+
+# Move an existing checkout (current directory) to the requested version.
+update_checkout() {
+    if [ "$SPELLBOOK_VERSION" = "main" ]; then
+        if ! git symbolic-ref -q HEAD >/dev/null; then
+            info "Switching from a pinned release back to main..."
+            git checkout --quiet main
+        fi
+        git pull --quiet
+        return
+    fi
+
+    git fetch --quiet --tags origin
+    if ! git rev-parse -q --verify "refs/tags/$SPELLBOOK_VERSION^{commit}" >/dev/null; then
+        error "Release $SPELLBOOK_VERSION not found at $(git remote get-url origin)"
+    fi
+    git checkout --quiet --detach "refs/tags/$SPELLBOOK_VERSION"
+}
+
 # Clone or update repository
 setup_repo() {
     info "Setting up Spellbook repository..."
+    resolve_version
 
     if [ -d "$INSTALL_DIR" ]; then
         info "Updating existing installation..."
         cd "$INSTALL_DIR"
-        git pull --quiet
+        update_checkout
     elif [ -d "$LEGACY_INSTALL_DIR" ]; then
         info "Migrating existing Claude Arsenal checkout..."
         mv "$LEGACY_INSTALL_DIR" "$INSTALL_DIR"
         cd "$INSTALL_DIR"
         git remote set-url origin "$REPO_URL" 2>/dev/null || true
-        git pull --quiet || git pull --quiet "$LEGACY_REPO_URL" main
+        if [ "$SPELLBOOK_VERSION" = "main" ]; then
+            git pull --quiet || git pull --quiet "$LEGACY_REPO_URL" main
+        else
+            update_checkout
+        fi
     else
         info "Cloning repository..."
-        if ! git clone --quiet "$REPO_URL" "$INSTALL_DIR"; then
+        local clone_args=(--quiet)
+        if [ "$SPELLBOOK_VERSION" != "main" ]; then
+            clone_args+=(--branch "$SPELLBOOK_VERSION")
+        fi
+        if ! git clone "${clone_args[@]}" "$REPO_URL" "$INSTALL_DIR"; then
             warn "Primary Spellbook URL unavailable; falling back to legacy Claude Arsenal URL"
-            git clone --quiet "$LEGACY_REPO_URL" "$INSTALL_DIR"
+            git clone "${clone_args[@]}" "$LEGACY_REPO_URL" "$INSTALL_DIR"
         fi
     fi
 
-    success "Repository ready at $INSTALL_DIR"
+    success "Repository ready at $INSTALL_DIR ($(git -C "$INSTALL_DIR" describe --tags --always 2>/dev/null || echo "$SPELLBOOK_VERSION"))"
 }
 
 # Target helpers
@@ -620,6 +677,7 @@ usage() {
     echo ""
     echo "Options:"
     echo "  --target TARGET       Install target: claude, codex, or all (default: claude)"
+    echo "  --version VERSION     Release tag (e.g. v0.2.0), latest, or main (default: main)"
     echo "  --all                 Install all skills and supported agents"
     echo "  --skills SKILL_LIST   Install specific skills (comma-separated)"
     echo "  --agents              Install only Claude Code agents"
@@ -630,6 +688,7 @@ usage() {
     echo ""
     echo "Examples:"
     echo "  $0 --target all --all"
+    echo "  $0 --target all --version latest"
     echo "  $0 --target codex --skills typescript-project,python-project"
     echo "  $0 --list"
 }
@@ -643,6 +702,13 @@ parse_args() {
                     error "Please provide a target: claude, codex, or all"
                 fi
                 TARGET="$2"
+                shift 2
+                ;;
+            --version)
+                if [ -z "${2:-}" ]; then
+                    error "Please provide a version: a release tag such as v0.2.0, latest, or main"
+                fi
+                SPELLBOOK_VERSION="$2"
                 shift 2
                 ;;
             *)
@@ -671,6 +737,7 @@ main() {
 
     print_banner
     validate_target
+    validate_version
 
     if [ $# -eq 0 ]; then
         check_prerequisites

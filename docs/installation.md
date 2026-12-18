@@ -35,15 +35,29 @@ environment's package management, then rerun the installer; the installer does
 not install Python packages automatically.
 
 ```bash
-# Install skills for both Claude Code and Codex
+# Install the v0.2.0 release for both Claude Code and Codex
+curl -fsSL https://raw.githubusercontent.com/majiayu000/spellbook/main/install.sh | bash -s -- --version v0.2.0 --target all
+
+# Install the v0.2.0 release only for Claude Code
+curl -fsSL https://raw.githubusercontent.com/majiayu000/spellbook/main/install.sh | bash -s -- --version v0.2.0 --target claude
+
+# Install the v0.2.0 release only for Codex
+curl -fsSL https://raw.githubusercontent.com/majiayu000/spellbook/main/install.sh | bash -s -- --version v0.2.0 --target codex
+
+# Follow the main branch instead of a release
 curl -fsSL https://raw.githubusercontent.com/majiayu000/spellbook/main/install.sh | bash -s -- --target all
-
-# Install only for Claude Code
-curl -fsSL https://raw.githubusercontent.com/majiayu000/spellbook/main/install.sh | bash -s -- --target claude
-
-# Install only for Codex
-curl -fsSL https://raw.githubusercontent.com/majiayu000/spellbook/main/install.sh | bash -s -- --target codex
 ```
+
+Versions:
+
+- `--version vX.Y.Z` installs that release tag; `--version latest` resolves the
+  newest release tag first. `SPELLBOOK_VERSION` works the same way.
+- Without `--version`, the installer follows `main` and `git pull`s it on
+  every run.
+- Rerunning with another version moves the existing `~/.spellbook` checkout to
+  that tag, or back to `main`.
+- `--version` is new after v0.2.0, so fetch `install.sh` from `main` (as
+  above) rather than from the `v0.2.0` tag, whose installer predates it.
 
 Target paths:
 

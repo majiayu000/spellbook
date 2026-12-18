@@ -47,3 +47,23 @@ bash -n install.sh
 1. Fork the repo and create your branch from `main`
 2. Ensure tests pass
 3. Submit a PR with a clear description
+
+## Releasing
+
+Releases are `vMAJOR.MINOR.PATCH` tags on `main`; pre-1.0, new skills bump MINOR
+and fixes alone bump PATCH.
+
+1. In one PR, move the `[Unreleased]` entries in `CHANGELOG.md` under
+   `## [X.Y.Z] - YYYY-MM-DD` and point the pinned install commands in
+   `README.md`, `README_CN.md` and `docs/installation.md` at `vX.Y.Z`.
+2. Check it locally:
+   ```bash
+   python3 scripts/release_notes.py vX.Y.Z --check-docs
+   ```
+3. After the PR merges, tag the merge commit and push the tag:
+   ```bash
+   git tag -a vX.Y.Z -m "vX.Y.Z" && git push origin vX.Y.Z
+   ```
+   The `Release` workflow validates the tag and publishes the GitHub release
+   with that changelog section followed by GitHub's generated notes. If the
+   release already exists (for example, made by hand), it is left unchanged.
