@@ -875,24 +875,28 @@
 
       let html = '<div style="padding: 1rem;">';
 
-      // Summary line
-      const passRate = summary.pass_rate != null
-        ? Math.round(summary.pass_rate * 100) + "%"
-        : "?";
-      const badgeClass = summary.pass_rate >= 0.8 ? "grade-pass" : summary.pass_rate >= 0.5 ? "" : "grade-fail";
+      // A partial grading file can still contain useful assertion evidence.
+      // Keep missing summary fields distinct from measured zeroes.
+      const rate = summary.pass_rate;
+      const hasRate = Number.isFinite(rate) && rate >= 0 && rate <= 1;
+      const passRate = hasRate ? Math.round(rate * 100) + "%" : "—";
+      const badgeClass = !hasRate ? "" : rate >= 0.8 ? "grade-pass" : rate >= 0.5 ? "" : "grade-fail";
+      const count = value => Number.isSafeInteger(value) && value >= 0 ? value : "—";
       html += '<div class="grades-summary">';
       html += '<span class="grade-badge ' + badgeClass + '">' + passRate + '</span>';
-      html += '<span>' + (summary.passed || 0) + ' passed, ' + (summary.failed || 0) + ' failed of ' + (summary.total || 0) + '</span>';
+      html += '<span>' + count(summary.passed) + ' passed, ' + count(summary.failed) + ' failed of ' + count(summary.total) + '</span>';
       html += '</div>';
 
       // Assertions list
       html += '<ul class="assertion-list">';
       for (const exp of expectations) {
-        const statusClass = exp.passed ? "pass" : "fail";
-        const statusIcon = exp.passed ? "\u2713" : "\u2717";
+        // Missing or non-boolean verdicts are neither passes nor failures.
+        const graded = typeof exp.passed === "boolean";
+        const statusClass = !graded ? "unknown" : exp.passed ? "pass" : "fail";
+        const statusIcon = !graded ? "—" : exp.passed ? "\u2713" : "\u2717";
         html += '<li class="assertion-item">';
         html += '<span class="assertion-status ' + statusClass + '">' + statusIcon + '</span>';
-        html += '<span>' + escapeHtml(exp.text) + '</span>';
+        html += '<span>' + (graded ? "" : "Not graded: ") + escapeHtml(exp.text) + '</span>';
         if (exp.evidence) {
           html += '<div class="assertion-evidence">' + escapeHtml(exp.evidence) + '</div>';
         }
@@ -1262,9 +1266,14 @@
             // Collect all unique assertion texts across all configs
             const allAssertions = [];
             const seen = new Set();
+            const resultsByRun = new Map();
             for (const config of configGroups) {
               for (const run of runsByConfig.get(config)) {
+                const byText = new Map();
+                resultsByRun.set(run, byText);
                 for (const exp of (run.expectations || [])) {
+                  if (!byText.has(exp.text)) byText.set(exp.text, []);
+                  byText.get(exp.text).push(exp);
                   if (!seen.has(exp.text)) {
                     seen.add(exp.text);
                     allAssertions.push(exp.text);
@@ -1287,11 +1296,24 @@
               for (const config of configGroups) {
                 html += "<td>";
                 for (const run of runsByConfig.get(config)) {
-                  const exp = (run.expectations || []).find(e => e.text === assertionText);
-                  if (exp) {
-                    const cls = exp.passed ? "benchmark-delta-positive" : "benchmark-delta-negative";
-                    const icon = exp.passed ? "\u2713" : "\u2717";
-                    html += '<span class="' + cls + '" title="Run ' + run.run_number + ': ' + escapeHtml(exp.evidence || "") + '">' + icon + "</span> ";
+                  const matches = resultsByRun.get(run).get(assertionText);
+                  if (matches) {
+                    // Keep one slot per run, including all grades for repeated text.
+                    const repeated = matches.length > 1;
+                    if (repeated) html += '<span style="white-space: nowrap">[';
+                    matches.forEach((exp, index) => {
+                      const ordinal = repeated ? " (" + (index + 1) + "/" + matches.length + ")" : "";
+                      const evidence = escapeHtml(exp.evidence || "").replace(/"/g, "&quot;");
+                      if (typeof exp.passed !== "boolean") {
+                        const detail = evidence ? ": " + evidence : "";
+                        html += '<span title="Run ' + run.run_number + ordinal + ': Not graded' + detail + '">—</span>';
+                        return;
+                      }
+                      const cls = exp.passed ? "benchmark-delta-positive" : "benchmark-delta-negative";
+                      const icon = exp.passed ? "\u2713" : "\u2717";
+                      html += '<span class="' + cls + '" title="Run ' + run.run_number + ordinal + ': ' + evidence + '">' + icon + "</span>";
+                    });
+                    html += repeated ? "]</span> " : " ";
                   } else {
                     const prefix = Number.isInteger(run.run_number) ? "Run " + run.run_number + ": " : "";
                     html += '<span title="' + prefix + 'No result for this assertion">—</span> ';
