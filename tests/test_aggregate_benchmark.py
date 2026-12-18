@@ -227,5 +227,25 @@ class BenchmarkTokenTests(unittest.TestCase):
         self.assertNotIn("<th>Assertion</th>", self.render_viewer({"runs": [runs[1], runs[3]]}))
 
 
+    @unittest.skipUnless(shutil.which("node"), "Node.js is needed to exercise the viewer")
+    def test_viewer_distinguishes_configs_with_identical_titles(self):
+        def render(first, second):
+            runs = [{"configuration": name, "eval_id": 1, "run_number": 2,
+                     "result": {"pass_rate": score, "passed": score, "total": 1},
+                     "expectations": [{"text": "Layout", "passed": bool(score)}]}
+                    for name, score in [(second, 0), (first, 1)]]
+            return self.render_viewer({"run_summary": {first: {}, second: {}}, "runs": runs})
+
+        html = render("model_a", "model a")
+        self.assertIn("<th>Metric</th><th>1. model_a</th><th>2. model a</th>", html)
+        self.assertIn("<th>Assertion</th><th>2. model a</th><th>1. model_a</th>", html)
+        self.assertIn("<td>2. model a</td><td>2</td>", html)
+        self.assertIn("<td>1. model_a</td><td>Avg</td>", html)
+        self.assertIn("<th>1. model_a</th><th>2. model__a</th>", render("model_a", "model__a"))
+        normal = render("with_skill", "without_skill")
+        self.assertIn("<th>Metric</th><th>With Skill</th><th>Without Skill</th>", normal)
+        self.assertIn("<th>Assertion</th><th>Without Skill</th><th>With Skill</th>", normal)
+
+
 if __name__ == "__main__":
     unittest.main()
