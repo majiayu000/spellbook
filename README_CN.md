@@ -165,7 +165,7 @@ npx skills add majiayu000/spellbook --skill typescript-project
 
 ```bash
 # 关键词检索（在 name / description / category / tags 中按 AND 语义匹配）
-python3 scripts/validate_skills.py search rust testing
+python3 scripts/validate_skills.py search react hooks
 
 # 按标签筛选
 python3 scripts/validate_skills.py search --tag agent

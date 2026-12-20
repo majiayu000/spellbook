@@ -167,7 +167,7 @@ Release history lives in [Changelog](./CHANGELOG.md).
 
 ```bash
 # Free-text query (AND semantics across name, description, category, tags)
-python3 scripts/validate_skills.py search rust testing
+python3 scripts/validate_skills.py search react hooks
 
 # Filter by tag
 python3 scripts/validate_skills.py search --tag agent
