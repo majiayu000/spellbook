@@ -58,3 +58,20 @@ def test_missing_period_is_distinct_from_zero():
     item = repository("")
     assert item["period_stars"] is None
     assert item["stars_today"] == 0
+
+
+def test_developer_login_comes_from_profile_link():
+    article = BeautifulSoup(
+        """
+        <article>
+          <h2><a href="/example-dev">Example Dev</a></h2>
+          <div class="f6"><a href="/example-dev/widget">widget</a></div>
+        </article>
+        """,
+        "html.parser",
+    ).article
+    item = trending.parse_developer(article)
+    assert item["login"] == "example-dev"
+    assert item["name"] == "Example Dev"
+    assert item["url"] == "https://github.com/example-dev"
+    assert item["popular_repository"] == "widget"
