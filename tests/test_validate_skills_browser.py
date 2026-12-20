@@ -1,7 +1,7 @@
 import importlib.util
 import json
 import sys
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 import pytest
 
@@ -178,3 +178,28 @@ def test_review_cannot_silently_survive_removing_a_skill(tmp_path, monkeypatch):
     source.write_text('{"old": {"tier": "Reference", "note": "A guide"}}', encoding="utf-8")
     with pytest.raises(ValueError, match="old"):
         validate_skills.with_reviews([entry("other")])
+
+
+def test_discovery_emits_portable_catalog_paths(monkeypatch):
+    class WindowsFixture(PureWindowsPath):
+        def iterdir(self):
+            return iter((self / "alpha",))
+
+        def is_dir(self):
+            return self.name == "alpha"
+
+        def exists(self):
+            return self.name == "SKILL.md"
+
+        def glob(self, pattern):
+            assert pattern == "*.SKILL.md"
+            return iter((self / "beta.SKILL.md",))
+
+    root = WindowsFixture("C:/checkout")
+    monkeypatch.setattr(validate_skills, "ROOT", root)
+    monkeypatch.setattr(validate_skills, "SKILLS_DIR", root / "skills")
+    monkeypatch.setattr(validate_skills, "parse_frontmatter", lambda path: ({}, []))
+    assert [entry.path for entry in validate_skills.discover_skills()] == [
+        "skills/alpha/SKILL.md",
+        "skills/beta.SKILL.md",
+    ]
