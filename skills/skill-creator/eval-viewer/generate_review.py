@@ -166,7 +166,12 @@ def build_run(root: Path, run_dir: Path) -> dict | None:
 
     # Load grading if present
     grading = None
-    for candidate in [run_dir / "grading.json", run_dir.parent / "grading.json"]:
+    # Case metadata can be shared, but a numbered run owns its grades.
+    # Preserve the parent fallback for unnumbered legacy layouts only.
+    grade_paths = [run_dir / "grading.json"]
+    if not re.fullmatch(r"run-\d+", run_dir.name):
+        grade_paths.append(run_dir.parent / "grading.json")
+    for candidate in grade_paths:
         if candidate.exists():
             try:
                 grading = json.loads(candidate.read_text())

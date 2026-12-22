@@ -86,6 +86,39 @@ class StaticReviewTests(unittest.TestCase):
             "eval-with_skill-control-with_skill-run-2": None,
         })
 
+    def test_numbered_outputs_never_borrow_the_configuration_grade(self):
+        for prefix in ("", "runs/"):
+            rel = f"{prefix}eval-summary/with_skill"
+            graded = self.add_run(f"{rel}/run-1")
+            self.metadata(graded.parent.parent, eval_id=0, prompt="Summarize")
+            (graded.parent / "grading.json").write_text(
+                '{"summary":{"pass_rate":1}}', encoding="utf-8"
+            )
+            (graded / "grading.json").write_text(
+                '{"summary":{"pass_rate":0}}', encoding="utf-8"
+            )
+            self.add_run(f"{rel}/run-2")
+            broken = self.add_run(f"{rel}/run-10")
+            (broken / "grading.json").write_text("{", encoding="utf-8")
+        records = self.review_runs()
+        self.assertEqual(len(records), 6)
+        for record in records:
+            with self.subTest(run=record["id"]):
+                self.assertEqual((record["eval_id"], record["prompt"]), (0, "Summarize"))
+                self.assertTrue(record["outputs"])
+                if record["id"].endswith("-run-1"):
+                    self.assertEqual(record["grading"], {"summary": {"pass_rate": 0}})
+                else:
+                    self.assertIsNone(record["grading"])
+
+    def test_unnumbered_legacy_output_can_still_use_parent_grade(self):
+        run = self.add_run("eval-summary/with_skill")
+        (run.parent / "grading.json").write_text(
+            '{"summary":{"pass_rate":1}}', encoding="utf-8"
+        )
+        [record] = self.review_runs()
+        self.assertEqual(record["grading"], {"summary": {"pass_rate": 1}})
+
     def test_nearest_metadata_wins_per_field(self):
         run = self.add_run("eval-3/with_skill/run-1")
         self.metadata(run.parent.parent, eval_id=3, prompt="Shared")
