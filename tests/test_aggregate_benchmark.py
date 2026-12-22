@@ -322,6 +322,32 @@ class BenchmarkTokenTests(unittest.TestCase):
         self.assertIsNone(report["metadata"]["runs_per_configuration"])
         self.assertIn("run counts vary; 3 loaded in total", aggregate.generate_markdown(report))
 
+    @unittest.skipUnless(shutil.which("node"), "Node.js is needed to exercise the viewer")
+    def test_partial_grade_summary_preserves_measured_zeroes(self):
+        source = VIEWER.read_text(encoding="utf-8")
+        renderer = source.split("    // ---- Grades ----", 1)[1].split("    function toggleGrades", 1)[0]
+        program = (
+            "const els = {}; const document = {getElementById: id => els[id] ||= "
+            "{style:{},classList:{remove(){}},setAttribute(){}}};\n"
+            "const escapeHtml = String;\n" + renderer +
+            "\nconst expectations = [{text: 'Count', passed: true, evidence: 'retained'}];\n"
+            "for (const summary of [undefined, {passed: 0, failed: 1, total: 1, pass_rate: 0},"
+            " {passed: 1, failed: null, pass_rate: 1}, {passed: -1, failed: true, total: 2.5, pass_rate: 2}]) {"
+            "renderGrades({grading: {expectations, summary}});"
+            "console.log(els['grades-content'].innerHTML);}"
+        )
+        output = subprocess.run(["node", "-e", program], capture_output=True, text=True, check=True).stdout
+        missing, zero, partial, invalid = output.splitlines()
+        for html in (missing, invalid):
+            self.assertIn("— passed, — failed of —", html)
+            self.assertNotIn("grade-fail", html)
+            self.assertNotIn("grade-pass", html)
+        self.assertIn('grade-fail">0%', zero)
+        self.assertIn("0 passed, 1 failed of 1", zero)
+        self.assertIn('grade-pass">100%', partial)
+        self.assertIn("1 passed, — failed of —", partial)
+        self.assertEqual(output.count("retained"), 4)
+
     def render_viewer(self, benchmark):
         # Run the actual renderer with a minimal DOM; no browser or network required.
         source = VIEWER.read_text(encoding="utf-8")
@@ -337,6 +363,45 @@ class BenchmarkTokenTests(unittest.TestCase):
         completed = subprocess.run(["node", "-e", program], capture_output=True,
                                    text=True, check=True)
         return completed.stdout
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is needed to exercise the viewer")
+    def test_unknown_verdict_is_neutral_in_outputs_and_benchmark(self):
+        expectations = [
+            {"text": "Absent", "evidence": "pending"},
+            {"text": "Unset", "passed": None},
+            {"text": "String", "passed": "false"},
+            {"text": "Number", "passed": 1},
+            {"text": "Valid", "passed": True},
+            {"text": "Failed", "passed": False},
+        ]
+        run = {"eval_id": 1, "configuration": "with_skill", "run_number": 4,
+               "result": {}, "expectations": expectations}
+        report = self.render_viewer({"runs": [run]})
+        for name in ("Absent", "Unset", "String", "Number"):
+            row = report.split("<td>" + name + "</td>", 1)[1].split("</tr>", 1)[0]
+            self.assertIn("Run 4: Not graded", row)
+            self.assertIn(">—</span>", row)
+            self.assertNotIn("benchmark-delta-", row)
+        self.assertIn("Not graded: pending", report)
+        self.assertEqual(report.count(">✓</span>"), 1)
+        self.assertEqual(report.count(">✗</span>"), 1)
+
+        source = VIEWER.read_text(encoding="utf-8")
+        renderer = source.split("    // ---- Grades ----", 1)[1].split("    function toggleGrades", 1)[0]
+        program = (
+            "const els = {}; const document = {getElementById: id => els[id] ||= "
+            "{style:{},classList:{remove(){}},setAttribute(){}}};\n"
+            "const escapeHtml = String;\n"
+            + renderer + "\nrenderGrades(" + json.dumps({"grading": {"expectations": expectations}}) + ");\n"
+            "console.log(els['grades-content'].innerHTML);"
+        )
+        output = subprocess.run(["node", "-e", program], capture_output=True,
+                                text=True, check=True).stdout
+        self.assertEqual(output.count('assertion-status unknown">—'), 4)
+        self.assertIn("Not graded: Absent", output)
+        self.assertIn("pending", output)
+        self.assertIn('assertion-status pass">✓', output)
+        self.assertIn('assertion-status fail">✗', output)
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is needed to exercise the viewer")
     def test_viewer_renders_unknown_and_measured_zero_tokens(self):
@@ -389,6 +454,40 @@ class BenchmarkTokenTests(unittest.TestCase):
             with self.subTest(notes=notes):
                 run["notes"] = notes
                 self.assertEqual(self.render_viewer(report), original)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is needed to exercise the viewer")
+    def test_repeated_assertions_preserve_each_grade_inside_its_run(self):
+        def run(config, number, expectations):
+            return {"eval_id": 1, "configuration": config, "run_number": number,
+                    "result": {}, "expectations": expectations}
+
+        valid = {"text": "Layout", "passed": True, "evidence": "left"}
+        failed = {"text": "Layout", "passed": False, "evidence": 'right "margin"'}
+        other = {"text": "Title", "passed": True, "evidence": "heading"}
+        html = self.render_viewer({"runs": [
+            run("with_skill", 1, [valid, other, failed]),
+            run("with_skill", 3, [other]),
+            run("without_skill", 2, [failed, valid]),
+            run("without_skill", 4, [valid]),
+        ]})
+        self.assertEqual(html.count("<td>Layout</td>"), 1)
+        row = html.split("<td>Layout</td>", 1)[1].split("</tr>", 1)[0]
+        first, second = row.split("</td><td>")
+        self.assertIn('Run 1 (1/2): left">✓', first)
+        self.assertIn('Run 1 (2/2): right &quot;margin&quot;">✗', first)
+        self.assertIn('Run 3: No result for this assertion">—', first)
+        self.assertIn('Run 2 (1/2): right &quot;margin&quot;">✗', second)
+        self.assertIn('Run 2 (2/2): left">✓', second)
+        self.assertIn('Run 4: left">✓', second)
+        self.assertNotIn("heading", row)
+        self.assertEqual(row.count("]</span>"), 2)
+
+        # A missing verdict is a real occurrence, not a failed or absent assertion.
+        pending = {"text": "Layout", "evidence": 'waiting "review"'}
+        mixed = self.render_viewer({"runs": [run("with_skill", 2, [valid, pending, failed])]})
+        self.assertIn('Run 2 (1/3): left">✓', mixed)
+        self.assertIn('Run 2 (2/3): Not graded: waiting &quot;review&quot;">—', mixed)
+        self.assertIn('Run 2 (3/3): right &quot;margin&quot;">✗', mixed)
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is needed to exercise the viewer")
     def test_assertions_keep_slots_for_loaded_runs_without_results(self):
