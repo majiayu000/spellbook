@@ -437,22 +437,24 @@ categorySelect.addEventListener('change', () => {
 
 function renderChips() {
   categorySelect.value = state.cat || '';
-  chipsEl.replaceChildren();
-  const all = el('button', 'chip' + (state.cat ? '' : ' on'));
-  all.type = 'button';
-  all.append(document.createTextNode('All'), el('span', 'n', String(SKILLS.length)));
-  all.addEventListener('click', () => { state.cat = null; renderAll(); });
-  chipsEl.append(all);
-  for (const c of categories) {
-    const chip = el('button', 'chip' + (state.cat === c.name ? ' on' : ''));
-    chip.type = 'button';
-    chip.append(document.createTextNode(c.name), el('span', 'n', String(c.count)));
-    chip.addEventListener('click', () => {
-      state.cat = state.cat === c.name ? null : c.name;
-      renderAll();
-    });
-    chipsEl.append(chip);
-  }
+  // Replacing a focused chip would drop keyboard users out of the filters.
+  const choices = [{ name: null, count: SKILLS.length }, ...categories];
+  choices.forEach(({ name, count }, i) => {
+    let chip = chipsEl.children[i];
+    if (!chip) {
+      chip = el('button', 'chip');
+      chip.type = 'button';
+      chip.append(document.createTextNode(name || 'All'), el('span', 'n', String(count)));
+      chip.addEventListener('click', () => {
+        state.cat = state.cat === name ? null : name;
+        renderAll();
+      });
+      chipsEl.append(chip);
+    }
+    const selected = state.cat === name;
+    chip.classList.toggle('on', selected);
+    chip.setAttribute('aria-pressed', String(selected));
+  });
 }
 
 function renderActiveTag() {
