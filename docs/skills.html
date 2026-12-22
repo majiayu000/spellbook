@@ -537,10 +537,13 @@ function openModal(skill) {
   source.rel = 'noopener noreferrer';
   actions.append(source);
 
+  const title = el('h2', null, skill.name);
+  title.id = 'skillTitle';
+  modal.setAttribute('aria-labelledby', title.id);
   modal.append(
     close,
     head,
-    el('h2', null, skill.name),
+    title,
     reviewNote(skill),
     el('p', 'desc', skill.description),
     tags,
