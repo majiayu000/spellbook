@@ -347,6 +347,50 @@ class BenchmarkTokenTests(unittest.TestCase):
         self.assertIn("<strong>Tokens</strong></td><td>—</td><td>0.0 ± 0.0</td>", html)
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is needed to exercise the viewer")
+    def test_run_notes_keep_eval_config_and_run_separate_from_analysis(self):
+        first = self.write_run(number=4)
+        second = self.write_run(config="without_skill", number=4)
+        self.write_run(eval_id=2)
+        for run, notes in (
+            (first, {"uncertainties": ["Dates may be stale"], "needs_review": ["Check totals"]}),
+            (second, {"workarounds": ["Used plain text"], "needs_review": ["Check totals"]}),
+        ):
+            grading = run / "grading.json"
+            data = json.loads(grading.read_text(encoding="utf-8"))
+            data["user_notes_summary"] = notes
+            grading.write_text(json.dumps(data), encoding="utf-8")
+
+        report = self.benchmark()
+        html = self.render_viewer(report)
+        self.assertNotIn("Analysis Notes", html)
+        self.assertEqual(html.count("<h5>Run Notes</h5>"), 1)
+        first_eval, second_eval = html.split(">Eval 2</h4>", 1)
+        self.assertNotIn("Run Notes", second_eval)
+        self.assertIn("<strong>With Skill · Run 4:</strong> Dates may be stale", first_eval)
+        self.assertIn("<strong>With Skill · Run 4:</strong> Check totals", first_eval)
+        self.assertIn("<strong>Without Skill · Run 4:</strong> Check totals", first_eval)
+        self.assertIn("<strong>Without Skill · Run 4:</strong> Used plain text", first_eval)
+        self.assertEqual(first_eval.count("Check totals"), 2)
+
+        report["notes"] = ["Analyst conclusion"]
+        html = self.render_viewer(report)
+        self.assertEqual(html.count("Check totals"), 2)
+        self.assertIn("<h3>Analysis Notes</h3><ul><li>Analyst conclusion</li>", html)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is needed to exercise the viewer")
+    def test_missing_and_blank_run_notes_do_not_add_empty_sections(self):
+        self.write_run()
+        report = self.benchmark()
+        run = report["runs"][0]
+        run.pop("notes")
+        original = self.render_viewer(report)
+        self.assertNotIn("Run Notes", original)
+        for notes in (None, [], ["", "   "], [None, 0], "not a list"):
+            with self.subTest(notes=notes):
+                run["notes"] = notes
+                self.assertEqual(self.render_viewer(report), original)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is needed to exercise the viewer")
     def test_assertions_keep_slots_for_loaded_runs_without_results(self):
         def run(config, number, expectations):
             return {"eval_id": 1, "configuration": config, "run_number": number,
