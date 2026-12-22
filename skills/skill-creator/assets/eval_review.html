@@ -30,6 +30,7 @@
     .toggle input { opacity: 0; width: 0; height: 0; }
     .toggle .slider { position: absolute; inset: 0; background: #b0aea5; border-radius: 24px; cursor: pointer; transition: 0.2s; }
     .toggle .slider::before { content: ""; position: absolute; width: 18px; height: 18px; left: 3px; bottom: 3px; background: white; border-radius: 50%; transition: 0.2s; }
+    .toggle input:focus-visible + .slider { outline: 2px solid #141413; outline-offset: 3px; }
     .toggle input:checked + .slider { background: #d97757; }
     .toggle input:checked + .slider::before { transform: translateX(20px); }
     .btn-delete { background: #c44; color: white; padding: 0.3rem 0.6rem; border: none; border-radius: 4px; cursor: pointer; font-size: 0.75rem; font-family: 'Poppins', sans-serif; }
@@ -92,8 +93,9 @@
           <td><textarea class="query-input" id="eval-query-${idx}" onchange="updateQuery(${idx}, this.value)">${escapeHtml(item.query)}</textarea></td>
           <td>
             <label class="toggle">
-              <input type="checkbox" ${item.should_trigger ? 'checked' : ''} onchange="updateTrigger(${idx}, this.checked)">
-              <span class="slider"></span>
+              <input type="checkbox" id="eval-trigger-${idx}" aria-label="Should trigger"
+                     ${item.should_trigger ? 'checked' : ''} onchange="updateTrigger(${idx}, this.checked)">
+              <span class="slider" aria-hidden="true"></span>
             </label>
             <span style="margin-left:8px;font-size:0.8rem;color:#b0aea5">${item.should_trigger ? 'Yes' : 'No'}</span>
           </td>
@@ -111,7 +113,13 @@
     }
 
     function updateQuery(idx, value) { evalItems[idx].query = value; updateSummary(); }
-    function updateTrigger(idx, value) { evalItems[idx].should_trigger = value; render(); }
+    function updateTrigger(idx, value) {
+      const id = `eval-trigger-${idx}`;
+      const hadFocus = document.activeElement?.id === id;
+      evalItems[idx].should_trigger = value;
+      render();
+      if (hadFocus) document.getElementById(id).focus();
+    }
     function deleteRow(idx) { evalItems.splice(idx, 1); render(); }
 
     function addRow() {
@@ -130,6 +138,11 @@
 
     function exportEvalSet() {
       const valid = evalItems.filter(i => i.query.trim() !== '');
+      if (valid.length === 0) {
+        document.getElementById('export-warning').textContent =
+          'Add at least one non-blank query before exporting.';
+        return;
+      }
       const data = valid.map(i => ({ query: i.query.trim(), should_trigger: i.should_trigger }));
       // run_eval groups results by the exported query text, not by row.
       const labels = new Map();

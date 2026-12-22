@@ -70,6 +70,20 @@ for (const flag of [true, false]) {
   ctx.exportEvalSet();
   assert.equal(clicks, 2);
   assert.deepEqual(saved, [{query: 'example', should_trigger: flag}, rows[1]]);
+  ctx.updateQuery(0, '\u3000');
+  ctx.updateQuery(1, '\t\n');
+  ctx.exportEvalSet();
+  assert.equal(clicks, 2);
+  assert.match(warning.textContent, /at least one non-blank query/);
+  ctx.updateQuery(0, ' again ');
+  assert.equal(warning.textContent, '');
+  ctx.exportEvalSet();
+  assert.equal(clicks, 3);
+  assert.deepEqual(saved, [{query: 'again', should_trigger: flag}]);
+  for (const i of [2, 1, 0]) ctx.deleteRow(i);
+  ctx.exportEvalSet();
+  assert.equal(clicks, 3);
+  assert.match(warning.textContent, /at least one non-blank query/);
 }
 """
         result = subprocess.run(

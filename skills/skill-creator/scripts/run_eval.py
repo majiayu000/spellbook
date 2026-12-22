@@ -123,20 +123,20 @@ def run_single_query(
 
         try:
             while time.time() - start_time < timeout:
-                if process.poll() is not None:
-                    remaining = process.stdout.read()
-                    if remaining:
-                        buffer += remaining.decode("utf-8", errors="replace")
-                    break
-
+                # An exited producer can still have complete events in the pipe.
+                # Drain through the same parser until EOF, not just until exit.
                 ready, _, _ = select.select([process.stdout], [], [], 1.0)
                 if not ready:
                     continue
 
                 chunk = os.read(process.stdout.fileno(), 8192)
-                if not chunk:
+                if chunk:
+                    buffer += chunk.decode("utf-8", errors="replace")
+                elif buffer:
+                    # A final JSON record need not end in a newline.
+                    buffer += "\n"
+                else:
                     break
-                buffer += chunk.decode("utf-8", errors="replace")
 
                 while "\n" in buffer:
                     line, buffer = buffer.split("\n", 1)
@@ -193,6 +193,9 @@ def run_single_query(
 
                     elif event.get("type") == "result":
                         return triggered
+
+                if not chunk:
+                    break
         finally:
             # Clean up process on any exit path (return, exception, timeout)
             if process.poll() is None:
@@ -217,6 +220,12 @@ def run_eval(
     model: str | None = None,
 ) -> dict:
     """Run the full eval set and return results."""
+    # An empty result would otherwise look like zero failures to run_loop.
+    if not eval_set:
+        raise ValueError("Provide at least one evaluation query")
+    if runs_per_query < 1:
+        raise ValueError("--runs-per-query must be at least 1")
+
     results = []
 
     with ProcessPoolExecutor(max_workers=num_workers) as executor:
@@ -242,11 +251,14 @@ def run_eval(
             query_items[query] = item
             if query not in query_triggers:
                 query_triggers[query] = []
+            # A failed worker did not observe a non-trigger. Let result() raise
+            # rather than score an incomplete batch as an ordinary evaluation.
             try:
                 query_triggers[query].append(future.result())
-            except Exception as e:
-                print(f"Warning: query failed: {e}", file=sys.stderr)
-                query_triggers[query].append(False)
+            except BaseException:
+                # Do not start queries whose results would be thrown away.
+                executor.shutdown(wait=True, cancel_futures=True)
+                raise
 
     for query, triggers in query_triggers.items():
         item = query_items[query]

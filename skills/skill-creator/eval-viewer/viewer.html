@@ -408,7 +408,7 @@
       border-radius: var(--radius);
       padding: 1rem;
     }
-    .benchmark-notes h3 {
+    .benchmark-notes h3, .benchmark-notes h5 {
       font-family: 'Poppins', sans-serif;
       font-size: 0.875rem;
       margin-bottom: 0.75rem;
@@ -422,6 +422,8 @@
       line-height: 1.6;
       margin-bottom: 0.375rem;
     }
+    .benchmark-run-notes { margin-bottom: 1.5rem; overflow-wrap: anywhere; }
+    .benchmark-run-notes li { white-space: pre-wrap; }
     .benchmark-empty {
       color: var(--text-muted);
       font-style: italic;
@@ -893,24 +895,28 @@
 
       let html = '<div style="padding: 1rem;">';
 
-      // Summary line
-      const passRate = summary.pass_rate != null
-        ? Math.round(summary.pass_rate * 100) + "%"
-        : "?";
-      const badgeClass = summary.pass_rate >= 0.8 ? "grade-pass" : summary.pass_rate >= 0.5 ? "" : "grade-fail";
+      // A partial grading file can still contain useful assertion evidence.
+      // Keep missing summary fields distinct from measured zeroes.
+      const rate = summary.pass_rate;
+      const hasRate = Number.isFinite(rate) && rate >= 0 && rate <= 1;
+      const passRate = hasRate ? Math.round(rate * 100) + "%" : "—";
+      const badgeClass = !hasRate ? "" : rate >= 0.8 ? "grade-pass" : rate >= 0.5 ? "" : "grade-fail";
+      const count = value => Number.isSafeInteger(value) && value >= 0 ? value : "—";
       html += '<div class="grades-summary">';
       html += '<span class="grade-badge ' + badgeClass + '">' + passRate + '</span>';
-      html += '<span>' + (summary.passed || 0) + ' passed, ' + (summary.failed || 0) + ' failed of ' + (summary.total || 0) + '</span>';
+      html += '<span>' + count(summary.passed) + ' passed, ' + count(summary.failed) + ' failed of ' + count(summary.total) + '</span>';
       html += '</div>';
 
       // Assertions list
       html += '<ul class="assertion-list">';
       for (const exp of expectations) {
-        const statusClass = exp.passed ? "pass" : "fail";
-        const statusIcon = exp.passed ? "\u2713" : "\u2717";
+        // Missing or non-boolean verdicts are neither passes nor failures.
+        const graded = typeof exp.passed === "boolean";
+        const statusClass = !graded ? "unknown" : exp.passed ? "pass" : "fail";
+        const statusIcon = !graded ? "—" : exp.passed ? "\u2713" : "\u2717";
         html += '<li class="assertion-item">';
         html += '<span class="assertion-status ' + statusClass + '">' + statusIcon + '</span>';
-        html += '<span>' + escapeHtml(exp.text) + '</span>';
+        html += '<span>' + (graded ? "" : "Not graded: ") + escapeHtml(exp.text) + '</span>';
         if (exp.evidence) {
           html += '<div class="assertion-evidence">' + escapeHtml(exp.evidence) + '</div>';
         }
@@ -1264,18 +1270,34 @@
 
         html += "<h3 style='font-family: Poppins, sans-serif; margin-bottom: 0.75rem;'>Per-Eval Breakdown</h3>";
 
+        const isRate = value => Number.isFinite(value) && value >= 0 && value <= 1;
+        const rateLabel = value => isRate(value) ? (value * 100).toFixed(0) + "%" : "—";
+        const rateClass = value => !isRate(value) ? "" : value >= 0.8 ? "benchmark-delta-positive" : value < 0.5 ? "benchmark-delta-negative" : "";
+        const countLabel = value => Number.isSafeInteger(value) && value >= 0 ? value : "—";
         const hasTime = runs.some(r => r.result && r.result.time_seconds != null);
-        const hasErrors = runs.some(r => r.result && r.result.errors > 0);
+        // errors_encountered includes recoverable errors, not just crashes.
+        function errorCount(run) {
+          const count = run.result?.errors;
+          return Number.isSafeInteger(count) && count >= 0 ? count : null;
+        }
+        const hasErrors = runs.some(run => errorCount(run) > 0);
 
         for (const evalId of evalIds) {
           const evalRuns = runs.filter(r => r.eval_id === evalId);
+          // A missing measurement suppresses the summary mean, not the known runs.
+          const tokenCount = run => {
+            const value = run.result?.tokens;
+            return Number.isSafeInteger(value) && value >= 0 ? value : null;
+          };
+          const hasTokens = evalRuns.some(run => tokenCount(run) !== null);
           const evalName = evalRuns[0] && evalRuns[0].eval_name ? evalRuns[0].eval_name : "Eval " + evalId;
 
           html += "<h4 style='font-family: Poppins, sans-serif; margin: 1rem 0 0.5rem; color: var(--text);'>" + escapeHtml(evalName) + "</h4>";
           html += '<table class="benchmark-table">';
           html += "<thead><tr><th>Config</th><th>Run</th><th>Pass Rate</th>";
           if (hasTime) html += "<th>Time (s)</th>";
-          if (hasErrors) html += "<th>Crashes During Execution</th>";
+          if (hasTokens) html += "<th>Tokens</th>";
+          if (hasErrors) html += "<th>Execution Errors</th>";
           html += "</tr></thead>";
           html += "<tbody>";
 
@@ -1286,6 +1308,7 @@
             runsByConfig.get(run.configuration).push(run);
           }
           const configGroups = [...runsByConfig.keys()];
+          const runNotes = [];
           for (let ci = 0; ci < configGroups.length; ci++) {
             const config = configGroups[ci];
             const configRuns = runsByConfig.get(config);
@@ -1295,32 +1318,52 @@
 
             for (const run of configRuns) {
               const r = run.result || {};
-              const prClass = r.pass_rate >= 0.8 ? "benchmark-delta-positive" : r.pass_rate < 0.5 ? "benchmark-delta-negative" : "";
+              // These are run-specific caveats, not the analyzer's overall notes.
+              if (Array.isArray(run.notes)) {
+                for (const note of run.notes) {
+                  if (typeof note !== "string" || !note.trim()) continue;
+                  const label = configLabel + " · Run " + run.run_number;
+                  runNotes.push("<li><strong>" + escapeHtml(label) + ":</strong> " + escapeHtml(note) + "</li>");
+                }
+              }
+              const prClass = rateClass(r.pass_rate);
               html += '<tr class="' + rowClass + '">';
-              html += "<td>" + configLabel + "</td>";
+              html += "<td>" + escapeHtml(configLabel) + "</td>";
               html += "<td>" + run.run_number + "</td>";
-              html += '<td class="' + prClass + '">' + ((r.pass_rate || 0) * 100).toFixed(0) + "% (" + (r.passed || 0) + "/" + (r.total || 0) + ")</td>";
+              html += '<td class="' + prClass + '">' + rateLabel(r.pass_rate) + " (" + countLabel(r.passed) + "/" + countLabel(r.total) + ")</td>";
               if (hasTime) html += "<td>" + (r.time_seconds != null ? r.time_seconds.toFixed(1) : "—") + "</td>";
-              if (hasErrors) html += "<td>" + (r.errors || 0) + "</td>";
+              if (hasTokens) html += "<td>" + (tokenCount(run) ?? "—") + "</td>";
+              if (hasErrors) html += "<td>" + (errorCount(run) ?? "—") + "</td>";
               html += "</tr>";
             }
 
             // Average row
-            const rates = configRuns.map(r => (r.result || {}).pass_rate || 0);
-            const avgRate = rates.reduce((a, b) => a + b, 0) / rates.length;
-            const avgPrClass = avgRate >= 0.8 ? "benchmark-delta-positive" : avgRate < 0.5 ? "benchmark-delta-negative" : "";
+            const rates = configRuns.map(r => r.result?.pass_rate);
+            const avgRate = rates.every(isRate) ? rates.reduce((a, b) => a + b, 0) / rates.length : null;
+            const avgPrClass = rateClass(avgRate);
             html += '<tr class="benchmark-row-avg ' + rowClass + '">';
-            html += "<td>" + configLabel + "</td>";
+            html += "<td>" + escapeHtml(configLabel) + "</td>";
             html += "<td>Avg</td>";
-            html += '<td class="' + avgPrClass + '">' + (avgRate * 100).toFixed(0) + "%</td>";
+            html += '<td class="' + avgPrClass + '">' + rateLabel(avgRate) + "</td>";
             if (hasTime) {
               const times = configRuns.map(r => (r.result || {}).time_seconds).filter(t => t != null);
               html += "<td>" + (times.length ? (times.reduce((a, b) => a + b, 0) / times.length).toFixed(1) : "—") + "</td>";
+            }
+            if (hasTokens) {
+              const counts = configRuns.map(tokenCount);
+              const total = counts.includes(null) ? null : counts.reduce((a, b) => a + b, 0);
+              const mean = Number.isSafeInteger(total) ? (total / counts.length).toFixed(1) : "—";
+              html += "<td>" + mean + "</td>";
             }
             if (hasErrors) html += "<td></td>";
             html += "</tr>";
           }
           html += "</tbody></table>";
+
+          if (runNotes.length) {
+            html += '<div class="benchmark-notes benchmark-run-notes"><h5>Run Notes</h5><ul>';
+            html += runNotes.join("") + "</ul></div>";
+          }
 
           // Per-assertion detail for this eval
           // Keep the same loaded runs, in the same order, as the breakdown above.
@@ -1330,9 +1373,14 @@
             // Collect all unique assertion texts across all configs
             const allAssertions = [];
             const seen = new Set();
+            const resultsByRun = new Map();
             for (const config of configGroups) {
               for (const run of runsByConfig.get(config)) {
+                const byText = new Map();
+                resultsByRun.set(run, byText);
                 for (const exp of (run.expectations || [])) {
+                  if (!byText.has(exp.text)) byText.set(exp.text, []);
+                  byText.get(exp.text).push(exp);
                   if (!seen.has(exp.text)) {
                     seen.add(exp.text);
                     allAssertions.push(exp.text);
@@ -1355,11 +1403,24 @@
               for (const config of configGroups) {
                 html += "<td>";
                 for (const run of runsByConfig.get(config)) {
-                  const exp = (run.expectations || []).find(e => e.text === assertionText);
-                  if (exp) {
-                    const cls = exp.passed ? "benchmark-delta-positive" : "benchmark-delta-negative";
-                    const icon = exp.passed ? "\u2713" : "\u2717";
-                    html += '<span class="' + cls + '" title="Run ' + run.run_number + ': ' + escapeHtml(exp.evidence || "") + '">' + icon + "</span> ";
+                  const matches = resultsByRun.get(run).get(assertionText);
+                  if (matches) {
+                    // Keep one slot per run, including all grades for repeated text.
+                    const repeated = matches.length > 1;
+                    if (repeated) html += '<span style="white-space: nowrap">[';
+                    matches.forEach((exp, index) => {
+                      const ordinal = repeated ? " (" + (index + 1) + "/" + matches.length + ")" : "";
+                      const evidence = escapeHtml(exp.evidence || "").replace(/"/g, "&quot;");
+                      if (typeof exp.passed !== "boolean") {
+                        const detail = evidence ? ": " + evidence : "";
+                        html += '<span title="Run ' + run.run_number + ordinal + ': Not graded' + detail + '">—</span>';
+                        return;
+                      }
+                      const cls = exp.passed ? "benchmark-delta-positive" : "benchmark-delta-negative";
+                      const icon = exp.passed ? "\u2713" : "\u2717";
+                      html += '<span class="' + cls + '" title="Run ' + run.run_number + ordinal + ': ' + evidence + '">' + icon + "</span>";
+                    });
+                    html += repeated ? "]</span> " : " ";
                   } else {
                     const prefix = Number.isInteger(run.run_number) ? "Run " + run.run_number + ": " : "";
                     html += '<span title="' + prefix + 'No result for this assertion">—</span> ';
