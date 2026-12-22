@@ -29,6 +29,8 @@ const EMBEDDED_DATA = {
   skill_name: "fixture",
   runs: [{id: "a", outputs: []}, {id: "b", outputs: []}, {id: "c", outputs: []}],
 };
+// Run "c" is submitted unseen on purpose; the reviewer accepts that warning.
+const window = {confirm: () => true};
 const timers = new Set();
 function setTimeout(fn) { timers.add(fn); return fn; }
 function clearTimeout(fn) { timers.delete(fn); }
