@@ -35,6 +35,7 @@ class EvalWorkerResultTests(unittest.TestCase):
         with patch.object(evaluator, "ProcessPoolExecutor") as pool:
             executor = pool.return_value.__enter__.return_value
             executor.submit.side_effect = futures
+            self.executor = executor
             return evaluator.run_eval(
                 [{"query": "example", "should_trigger": expected}],
                 "sample", "test", 1, 1, Path("."), runs_per_query=len(outcomes),
@@ -46,6 +47,8 @@ class EvalWorkerResultTests(unittest.TestCase):
                 with self.subTest(expected=expected, runs=len(outcomes)):
                     with self.assertRaisesRegex(OSError, "offline"):
                         self.evaluate(expected, outcomes)
+                    # Queued queries would still call the model for no result.
+                    self.executor.shutdown.assert_called_once_with(wait=True, cancel_futures=True)
 
     def test_real_negative_results_still_count(self):
         for expected in (True, False):

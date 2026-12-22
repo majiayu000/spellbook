@@ -244,7 +244,12 @@ def run_eval(
                 query_triggers[query] = []
             # A failed worker did not observe a non-trigger. Let result() raise
             # rather than score an incomplete batch as an ordinary evaluation.
-            query_triggers[query].append(future.result())
+            try:
+                query_triggers[query].append(future.result())
+            except BaseException:
+                # Do not start queries whose results would be thrown away.
+                executor.shutdown(wait=True, cancel_futures=True)
+                raise
 
     for query, triggers in query_triggers.items():
         item = query_items[query]
