@@ -668,6 +668,7 @@
     let saveTimeout = null;
     let submitted = false;
     let saveQueue = Promise.resolve();
+    const previousCompletedWithoutComment = new Set(EMBEDDED_DATA.previous_completed_without_comment || []);
 
     // ---- Init ----
     async function init() {
@@ -751,8 +752,8 @@
       // Previous feedback
       const prevFb = (EMBEDDED_DATA.previous_feedback || {})[run.id];
       const prevEl = document.getElementById("prev-feedback");
-      if (prevFb) {
-        document.getElementById("prev-feedback-text").textContent = prevFb;
+      if (prevFb || previousCompletedWithoutComment.has(run.id)) {
+        document.getElementById("prev-feedback-text").textContent = prevFb || "Submitted without a comment.";
         prevEl.style.display = "block";
       } else {
         prevEl.style.display = "none";
