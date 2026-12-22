@@ -20,6 +20,57 @@ class OptimizationReportTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
 
+    def test_live_summary_tracks_the_highlighted_attempt(self):
+        from runpy import run_path
+
+        render = run_path(str(SCRIPT))["generate_html"]
+        for holdout, scores, winner, expected in (
+            (True, (1, 0), 1, "1/1 (test)"),
+            (True, (0, 0), 1, "0/1 (test)"),
+            (True, (0, 1, 0), 2, "1/1 (test)"),
+            (False, (1, 0), 1, "1/2 (train)"),
+            (False, (0, 1), 2, "1/2 (train)"),
+        ):
+            with self.subTest(holdout=holdout, scores=scores):
+                rows = []
+                for index, score in enumerate(scores):
+                    train = index if holdout else score
+                    rows.append({
+                        "iteration": index + 1,
+                        "description": f"try {index + 1} & more",
+                        "train_passed": train, "train_total": 2,
+                        "train_results": [
+                            {"query": f"train {i}", "runs": 1, "triggers": int(i < train),
+                             "pass": i < train} for i in range(2)
+                        ],
+                        "test_passed": score if holdout else None,
+                        "test_total": 1 if holdout else None,
+                        "test_results": [{"query": "held", "pass": bool(score),
+                                          "triggers": score, "runs": 1}] if holdout else None,
+                    })
+                data = {"history": rows, "best_description": rows[-1]["description"],
+                        "best_score": "in progress"}
+                report = render(data, auto_refresh=True)
+                self.assertIn(f"<strong>Best:</strong> try {winner} &amp; more</p>", report)
+                self.assertIn(f"<strong>Best Score:</strong> in progress: {expected}</p>", report)
+                self.assertRegex(report, rf'<tr class="best-row">\s*<td>{winner}</td>')
+                self.assertEqual(report.count('<tr class="best-row">'), 1)
+                self.assertIn(f'<td class="description">try {len(rows)} &amp; more</td>', report)
+                self.assertIn('http-equiv="refresh"', report)
+
+    def test_preserve_supplied_summary_outside_live_progress(self):
+        from runpy import run_path
+
+        render = run_path(str(SCRIPT))["generate_html"]
+        row = {"iteration": 1, "description": "candidate", "train_passed": 1,
+               "train_total": 1, "train_results": [{"query": "q", "runs": 1, "triggers": 1}]}
+        for refresh, score in ((False, "in progress"), (False, "1/1"), (True, "1/1")):
+            with self.subTest(refresh=refresh, score=score):
+                report = render({"history": [row], "best_description": "supplied",
+                                 "best_score": score}, auto_refresh=refresh)
+                self.assertIn("<strong>Best:</strong> supplied</p>", report)
+                self.assertIn(f"<strong>Best Score:</strong> {score} (train)</p>", report)
+
     def test_disabled_holdout_keeps_training_score(self):
         row = {
             "train_passed": 1,

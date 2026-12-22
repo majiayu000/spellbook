@@ -152,14 +152,29 @@ def generate_html(data: dict, auto_refresh: bool = False, skill_name: str = "") 
     </div>
 """]
 
-    # Summary section
-    best_test_score = data.get('best_test_score')
-    best_train_score = data.get('best_train_score')
+    # Use the same winner for the live summary and highlighted row.
+    if test_queries:
+        best_row = max(history, key=lambda h: h.get("test_passed") or 0)
+    else:
+        best_row = max(history, key=lambda h: h.get("train_passed", h.get("passed", 0)))
+    best_iter = best_row.get("iteration")
+
+    best_description = data.get("best_description", "N/A")
+    best_score = data.get("best_score", "N/A")
+    use_test = bool(data.get("best_test_score"))
+    if auto_refresh and best_score == "in progress":
+        # run_loop's partial output names the current attempt, not the best.
+        best_description = best_row.get("description", best_description)
+        use_test = bool(test_queries)
+        split = "test" if use_test else "train"
+        passed, total = best_row.get(f"{split}_passed"), best_row.get(f"{split}_total")
+        if isinstance(passed, int) and isinstance(total, int) and total > 0:
+            best_score = f"in progress: {passed}/{total}"
     html_parts.append(f"""
     <div class="summary">
         <p><strong>Original:</strong> {html.escape(data.get('original_description', 'N/A'))}</p>
-        <p class="best"><strong>Best:</strong> {html.escape(data.get('best_description', 'N/A'))}</p>
-        <p><strong>Best Score:</strong> {data.get('best_score', 'N/A')} {'(test)' if best_test_score else '(train)'}</p>
+        <p class="best"><strong>Best:</strong> {html.escape(best_description)}</p>
+        <p><strong>Best Score:</strong> {best_score} {'(test)' if use_test else '(train)'}</p>
         <p><strong>Iterations:</strong> {data.get('iterations_run', 0)} | <strong>Train:</strong> {data.get('train_size', '?')} | <strong>Test:</strong> {data.get('test_size', '?')}</p>
     </div>
 """)
@@ -201,12 +216,6 @@ def generate_html(data: dict, auto_refresh: bool = False, skill_name: str = "") 
         </thead>
         <tbody>
 """)
-
-    # Find best iteration for highlighting
-    if test_queries:
-        best_iter = max(history, key=lambda h: h.get("test_passed") or 0).get("iteration")
-    else:
-        best_iter = max(history, key=lambda h: h.get("train_passed", h.get("passed", 0))).get("iteration")
 
     # Add rows for each iteration
     for h in history:
