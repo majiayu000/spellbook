@@ -25,6 +25,22 @@ const out = path.resolve(args.out || path.join(os.homedir(), 'Videos/repo-film',
 if (!fs.existsSync(path.join(KIT, 'node_modules/playwright'))) die(`motion-stack kit is not set up: cd ${KIT} && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install`);
 const run = (cmd, a, opt = {}) => execFileSync(cmd, a, { stdio: ['ignore', 'pipe', 'inherit'], ...opt }).toString();
 
+// An explicit map is required input. Check it before touching an existing
+// project; only automatic discovery may fall back to the short, mapless film.
+let explicitMap = null;
+if (args.map !== undefined && args.map !== 'auto' && args.map !== 'none') {
+  if (typeof args.map !== 'string') die('--map needs auto, none or an HTML file');
+  explicitMap = path.resolve(args.map);
+  let info;
+  try {
+    info = fs.statSync(explicitMap);
+    fs.accessSync(explicitMap, fs.constants.R_OK);
+  } catch {
+    die(`cannot read --map file: ${explicitMap}`);
+  }
+  if (!info.isFile()) die(`--map is not a file: ${explicitMap}`);
+}
+
 // 1. project folder from the template
 const manifest = path.join(out, 'package.json');
 if (fs.existsSync(out) && fs.readdirSync(out).length > 0) {
@@ -69,10 +85,9 @@ const night = JSON.parse(nightJson);
 const N = night.commits.length, B = night.segments.length;
 
 // 3. the you-are-here map, if there is one
-let mapFile = null;
-if (args.map !== 'none') {
-  const cands = args.map && args.map !== 'auto' ? [path.resolve(args.map)]
-    : ['index.public.html', 'index.html'].map(f => path.join(repo, '.project-map', f));
+let mapFile = explicitMap;
+if (!mapFile && args.map !== 'none') {
+  const cands = ['index.public.html', 'index.html'].map(f => path.join(repo, '.project-map', f));
   mapFile = cands.find(f => fs.existsSync(f)) || null;
 }
 if (mapFile) {

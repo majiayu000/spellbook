@@ -196,9 +196,6 @@ def parse_developer(article: Tag) -> Optional[Dict[str, Any]]:
 
         # 名称
         name = safe_text(link)
-        # 登录
-        login_tag = article.select_one("span.text-normal, p.f4, .f6 a")
-        login = safe_text(login_tag) or href.split("/")[-1]
 
         # 仓库贡献描述
         repo_tag = article.select_one("a[href*='/'][class*='repo'] , .h4 a, .f6 a")
@@ -210,7 +207,7 @@ def parse_developer(article: Tag) -> Optional[Dict[str, Any]]:
 
         return {
             "rank": 0,
-            "login": login,
+            "login": href,
             "name": name,
             "url": f"{GITHUB_BASE}/{href}",
             "popular_repository": popular_repo[:120] if popular_repo else "",

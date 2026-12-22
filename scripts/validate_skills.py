@@ -378,7 +378,7 @@ def discover_skills() -> list[SkillEntry]:
             entries.append(
                 SkillEntry(
                     install_name=skill_dir.name,
-                    path=str(skill_md.relative_to(ROOT)),
+                    path=skill_md.relative_to(ROOT).as_posix(),
                     format="directory",
                     frontmatter=frontmatter,
                 )
@@ -389,7 +389,7 @@ def discover_skills() -> list[SkillEntry]:
         entries.append(
             SkillEntry(
                 install_name=skill_file.name.removesuffix(".SKILL.md"),
-                path=str(skill_file.relative_to(ROOT)),
+                path=skill_file.relative_to(ROOT).as_posix(),
                 format="file",
                 frontmatter=frontmatter,
             )

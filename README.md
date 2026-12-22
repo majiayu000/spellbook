@@ -56,14 +56,21 @@ List available skills with `npx skills add majiayu000/spellbook --list`. The fiv
 paths or need to install the repository's Claude Code agents as well as skills.
 
 ```bash
-# Install all skills and supported agents into both maintained runtimes
+# Install the v0.2.0 release: all skills and supported agents, both runtimes
+curl -fsSL https://raw.githubusercontent.com/majiayu000/spellbook/main/install.sh | bash -s -- --version v0.2.0 --target all
+
+# Follow the main branch instead (newest, not yet released)
 curl -fsSL https://raw.githubusercontent.com/majiayu000/spellbook/main/install.sh | bash -s -- --target all
 
 # Or clone the repository and select skills explicitly
 git clone https://github.com/majiayu000/spellbook.git
 cd spellbook
-./install.sh --target all --skills typescript-project,python-project,devops-excellence
+./install.sh --version v0.2.0 --target all --skills typescript-project,python-project,devops-excellence
 ```
+
+`--version` takes a release tag such as `v0.2.0` or `latest`. Without it the
+installer follows `main`. Rerun it with another version to switch an existing
+install.
 
 ### Verify Installation
 
@@ -160,7 +167,7 @@ Release history lives in [Changelog](./CHANGELOG.md).
 
 ```bash
 # Free-text query (AND semantics across name, description, category, tags)
-python3 scripts/validate_skills.py search rust testing
+python3 scripts/validate_skills.py search react hooks
 
 # Filter by tag
 python3 scripts/validate_skills.py search --tag agent
@@ -424,9 +431,11 @@ Every skill in Spellbook follows these principles:
 
 ## Release Status
 
-Spellbook is in pre-1.0 release-readiness mode. The first numbered tag is
-[v0.1.0](https://github.com/majiayu000/spellbook/releases/tag/v0.1.0). The
-install path remains the repository `main` branch.
+Spellbook is pre-1.0. The latest release is
+[v0.2.0](https://github.com/majiayu000/spellbook/releases/tag/v0.2.0); install
+it with `--version v0.2.0` as shown in [Quick Start](#quick-start). Without
+`--version` the installer follows the `main` branch, which moves between
+releases.
 See [Changelog](./CHANGELOG.md) for release history.
 
 Current limitations:
@@ -463,6 +472,8 @@ Contributions welcome! Please read our [Contributing Guide](./CONTRIBUTING.md) f
 - Found a bug? [Open an issue](https://github.com/majiayu000/spellbook/issues)
 - Have a skill idea? [Open a feature request](https://github.com/majiayu000/spellbook/issues/new/choose)
 - Want to contribute? [Submit a PR](https://github.com/majiayu000/spellbook/pulls)
+
+If a Spellbook workflow saves you time, you can support my work on [Ko-fi](https://ko-fi.com/lifcc) or [Afdian](https://ifdian.net/a/lifcc). Your support helps me test skills across Claude Code and Codex as both tools change.
 
 ---
 
