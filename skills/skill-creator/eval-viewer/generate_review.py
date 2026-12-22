@@ -291,8 +291,10 @@ def generate_html(
     skill_name: str,
     previous: dict[str, dict] | None = None,
     benchmark: dict | None = None,
+    *,
+    restore_feedback: bool = False,
 ) -> str:
-    """Generate the complete standalone HTML page with embedded data."""
+    """Generate the review HTML, restoring saved feedback only in server mode."""
     template_path = Path(__file__).parent / "viewer.html"
     template = template_path.read_text()
 
@@ -311,6 +313,7 @@ def generate_html(
         "runs": runs,
         "previous_feedback": previous_feedback,
         "previous_outputs": previous_outputs,
+        "restore_feedback": restore_feedback,
     }
     if benchmark:
         embedded["benchmark"] = benchmark
@@ -382,7 +385,7 @@ class ReviewHandler(BaseHTTPRequestHandler):
                     benchmark = json.loads(self.benchmark_path.read_text())
                 except (json.JSONDecodeError, OSError):
                     pass
-            html = generate_html(runs, self.skill_name, self.previous, benchmark)
+            html = generate_html(runs, self.skill_name, self.previous, benchmark, restore_feedback=True)
             content = html.encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -464,8 +467,11 @@ def main() -> None:
 
     previous: dict[str, dict] = {}
     if args.previous_workspace:
+        previous_workspace = args.previous_workspace.resolve()
+        if previous_workspace == workspace:
+            parser.error("--previous-workspace must differ from the active workspace")
         try:
-            previous = load_previous_iteration(args.previous_workspace.resolve())
+            previous = load_previous_iteration(previous_workspace)
         except DuplicateRunId as exc:
             parser.error(f"Previous workspace: {exc}")
 
