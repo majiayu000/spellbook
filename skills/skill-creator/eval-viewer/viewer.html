@@ -264,8 +264,19 @@
     .grades-toggle {
       display: flex;
       align-items: center;
+      width: 100%;
+      border: 0;
+      background: transparent;
+      color: var(--text);
+      font: inherit;
+      letter-spacing: inherit;
+      text-transform: inherit;
       cursor: pointer;
       user-select: none;
+    }
+    .grades-toggle:focus-visible {
+      outline: 2px solid var(--text);
+      outline-offset: 3px;
     }
     .grades-toggle:hover {
       color: var(--accent);
@@ -578,10 +589,11 @@
       <!-- Previous Output (collapsible) -->
       <div class="section" id="prev-outputs-section" style="display:none;">
         <div class="section-header">
-          <div class="grades-toggle" onclick="togglePrevOutputs()">
-            <span class="arrow" id="prev-outputs-arrow">&#9654;</span>
+          <button type="button" class="grades-toggle" id="prev-outputs-toggle"
+                  aria-controls="prev-outputs-content" aria-expanded="false" onclick="togglePrevOutputs()">
+            <span class="arrow" id="prev-outputs-arrow" aria-hidden="true">&#9654;</span>
             Previous Output
-          </div>
+          </button>
         </div>
         <div class="grades-content" id="prev-outputs-content"></div>
       </div>
@@ -589,10 +601,11 @@
       <!-- Grades (collapsible) -->
       <div class="section" id="grades-section" style="display:none;">
         <div class="section-header">
-          <div class="grades-toggle" onclick="toggleGrades()">
-            <span class="arrow" id="grades-arrow">&#9654;</span>
+          <button type="button" class="grades-toggle" id="grades-toggle"
+                  aria-controls="grades-content" aria-expanded="false" onclick="toggleGrades()">
+            <span class="arrow" id="grades-arrow" aria-hidden="true">&#9654;</span>
             Formal Grades
-          </div>
+          </button>
         </div>
         <div class="grades-content" id="grades-content"></div>
       </div>
@@ -864,6 +877,11 @@
       const section = document.getElementById("grades-section");
       const content = document.getElementById("grades-content");
 
+      // Reset to collapsed
+      content.classList.remove("open");
+      document.getElementById("grades-arrow").classList.remove("open");
+      document.getElementById("grades-toggle").ariaExpanded = "false";
+
       if (!run.grading) {
         section.style.display = "none";
         return;
@@ -871,10 +889,6 @@
 
       const grading = run.grading;
       section.style.display = "block";
-      // Reset to collapsed
-      content.classList.remove("open");
-      document.getElementById("grades-arrow").classList.remove("open");
-
       const summary = grading.summary || {};
       const expectations = grading.expectations || [];
 
@@ -912,8 +926,9 @@
     function toggleGrades() {
       const content = document.getElementById("grades-content");
       const arrow = document.getElementById("grades-arrow");
-      content.classList.toggle("open");
-      arrow.classList.toggle("open");
+      const open = content.classList.toggle("open");
+      arrow.classList.toggle("open", open);
+      document.getElementById("grades-toggle").ariaExpanded = String(open);
     }
 
     // ---- Previous outputs (collapsible) ----
@@ -922,16 +937,17 @@
       const content = document.getElementById("prev-outputs-content");
       const prevOutputs = (EMBEDDED_DATA.previous_outputs || {})[run.id];
 
+      // Reset to collapsed
+      content.classList.remove("open");
+      document.getElementById("prev-outputs-arrow").classList.remove("open");
+      document.getElementById("prev-outputs-toggle").ariaExpanded = "false";
+
       if (!prevOutputs || prevOutputs.length === 0) {
         section.style.display = "none";
         return;
       }
 
       section.style.display = "block";
-      // Reset to collapsed
-      content.classList.remove("open");
-      document.getElementById("prev-outputs-arrow").classList.remove("open");
-
       // Render the files into the content area
       content.innerHTML = "";
       const wrapper = document.createElement("div");
@@ -998,8 +1014,9 @@
     function togglePrevOutputs() {
       const content = document.getElementById("prev-outputs-content");
       const arrow = document.getElementById("prev-outputs-arrow");
-      content.classList.toggle("open");
-      arrow.classList.toggle("open");
+      const open = content.classList.toggle("open");
+      arrow.classList.toggle("open", open);
+      document.getElementById("prev-outputs-toggle").ariaExpanded = String(open);
     }
 
     // ---- Feedback (saved to server -> feedback.json) ----
