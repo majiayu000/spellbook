@@ -130,6 +130,11 @@
 
     function exportEvalSet() {
       const valid = evalItems.filter(i => i.query.trim() !== '');
+      if (valid.length === 0) {
+        document.getElementById('export-warning').textContent =
+          'Add at least one non-blank query before exporting.';
+        return;
+      }
       const data = valid.map(i => ({ query: i.query.trim(), should_trigger: i.should_trigger }));
       // run_eval groups results by the exported query text, not by row.
       const labels = new Map();
