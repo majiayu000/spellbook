@@ -74,11 +74,16 @@ def check(data: dict, tolerance: Decimal) -> int:
         if "amount" not in row:
             raise InputError(f"row {idx} ({cause}) has no amount")
         amount = number(row["amount"], f"row {idx} ({cause}) amount")
-        if row.get("open"):
+        # A truthy string such as "false" must not drop a closed row from the sum.
+        is_open = row.get("open", False)
+        if not isinstance(is_open, bool):
+            raise InputError(f"row {idx} ({cause}) open must be true or false, got {is_open!r}")
+        if is_open:
             open_rows.append((idx, cause, amount))
             continue
-        if not row.get("evidence"):
-            raise InputError(f"row {idx} ({cause}) has no evidence")
+        evidence = row.get("evidence")
+        if not isinstance(evidence, str) or not evidence.strip():
+            raise InputError(f"row {idx} ({cause}) has no evidence text")
         explained += amount
 
     residual = gap - explained

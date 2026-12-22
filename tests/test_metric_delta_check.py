@@ -32,6 +32,7 @@ def row(amount, **extra):
     (report(row(99.98), tolerance=0.02), 0),
     (report(row(60), row(40, open=True)), 1),  # Open rows never close the gap.
     (report(row(100), row(5, open=True)), 0),
+    (report(row(100), row(25, open=False)), 1),  # A closed row always counts.
     (report(), 1),
 ])
 def test_balance(tmp_path, data, code):
@@ -45,6 +46,9 @@ def test_balance(tmp_path, data, code):
     {"cause": "unknown", "evidence": "ledger filter", "open": True},
     row("abc"), row("abc", open=True), row(None), row(True), row(float("nan")),
     {"cause": "unknown", "amount": 0},
+    row(25, open="false"), row(25, open="true"), row(25, open=""), row(25, open=0),
+    row(25, open=1), row(25, open=None),
+    row(0, evidence=True), row(0, evidence=" "),
     "not an object",
 ])
 def test_malformed_row_is_not_reported_as_a_balance_result(tmp_path, bad):
