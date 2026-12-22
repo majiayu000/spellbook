@@ -345,6 +345,7 @@ const categories = [...new Set(SKILLS.map(s => s.category))]
 
 const allTags = new Set();
 SKILLS.forEach(s => (s.tags || []).forEach(t => allTags.add(t)));
+const searchTags = new Set([...allTags].map(tag => tag.toLowerCase()));
 
 document.getElementById('stats').textContent =
   `${SKILLS.length} skills · ${categories.length} categories · ${allTags.size} tags`;
@@ -412,6 +413,10 @@ function matches(skill) {
   if (state.tag && !(skill.tags || []).includes(state.tag)) return false;
   const q = state.q.trim().toLowerCase();
   if (!q) return true;
+  // A standalone tag as rendered on a card should match the tag, not descriptions.
+  if (q.startsWith('#') && searchTags.has(q.slice(1))) {
+    return (skill.tags || []).some(tag => tag.toLowerCase() === q.slice(1));
+  }
   const hay = [skill.name, skill.description, skill.category, ...(skill.tags || [])]
     .join(' ').toLowerCase();
   return q.split(/\s+/).every(word => hay.includes(word));
