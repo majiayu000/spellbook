@@ -345,6 +345,7 @@ const categories = [...new Set(SKILLS.map(s => s.category))]
 
 const allTags = new Set();
 SKILLS.forEach(s => (s.tags || []).forEach(t => allTags.add(t)));
+const searchTags = new Set([...allTags].map(tag => tag.toLowerCase()));
 
 document.getElementById('stats').textContent =
   `${SKILLS.length} skills · ${categories.length} categories · ${allTags.size} tags`;
@@ -412,6 +413,10 @@ function matches(skill) {
   if (state.tag && !(skill.tags || []).includes(state.tag)) return false;
   const q = state.q.trim().toLowerCase();
   if (!q) return true;
+  // A standalone tag as rendered on a card should match the tag, not descriptions.
+  if (q.startsWith('#') && searchTags.has(q.slice(1))) {
+    return (skill.tags || []).some(tag => tag.toLowerCase() === q.slice(1));
+  }
   const hay = [skill.name, skill.description, skill.category, ...(skill.tags || [])]
     .join(' ').toLowerCase();
   return q.split(/\s+/).every(word => hay.includes(word));
@@ -432,22 +437,24 @@ categorySelect.addEventListener('change', () => {
 
 function renderChips() {
   categorySelect.value = state.cat || '';
-  chipsEl.replaceChildren();
-  const all = el('button', 'chip' + (state.cat ? '' : ' on'));
-  all.type = 'button';
-  all.append(document.createTextNode('All'), el('span', 'n', String(SKILLS.length)));
-  all.addEventListener('click', () => { state.cat = null; renderAll(); });
-  chipsEl.append(all);
-  for (const c of categories) {
-    const chip = el('button', 'chip' + (state.cat === c.name ? ' on' : ''));
-    chip.type = 'button';
-    chip.append(document.createTextNode(c.name), el('span', 'n', String(c.count)));
-    chip.addEventListener('click', () => {
-      state.cat = state.cat === c.name ? null : c.name;
-      renderAll();
-    });
-    chipsEl.append(chip);
-  }
+  // Replacing a focused chip would drop keyboard users out of the filters.
+  const choices = [{ name: null, count: SKILLS.length }, ...categories];
+  choices.forEach(({ name, count }, i) => {
+    let chip = chipsEl.children[i];
+    if (!chip) {
+      chip = el('button', 'chip');
+      chip.type = 'button';
+      chip.append(document.createTextNode(name || 'All'), el('span', 'n', String(count)));
+      chip.addEventListener('click', () => {
+        state.cat = state.cat === name ? null : name;
+        renderAll();
+      });
+      chipsEl.append(chip);
+    }
+    const selected = state.cat === name;
+    chip.classList.toggle('on', selected);
+    chip.setAttribute('aria-pressed', String(selected));
+  });
 }
 
 function renderActiveTag() {
@@ -484,6 +491,7 @@ function renderGrid() {
   for (const skill of list) {
     const card = el('button', 'card');
     card.type = 'button';
+    card.setAttribute('data-skill', skill.name);
     const cat = el('div', 'cat');
     cat.append(el('span', null, skill.category));
     if (skill.language === 'zh') cat.append(el('span', 'lang', '中文'));
@@ -497,6 +505,7 @@ function renderGrid() {
 }
 
 function openModal(skill) {
+  modal.setAttribute('data-skill', skill.name);
   modal.replaceChildren();
   const close = el('button', 'close-x', '×');
   close.type = 'button';
@@ -528,10 +537,13 @@ function openModal(skill) {
   source.rel = 'noopener noreferrer';
   actions.append(source);
 
+  const title = el('h2', null, skill.name);
+  title.id = 'skillTitle';
+  modal.setAttribute('aria-labelledby', title.id);
   modal.append(
     close,
     head,
-    el('h2', null, skill.name),
+    title,
     reviewNote(skill),
     el('p', 'desc', skill.description),
     tags,
@@ -556,28 +568,48 @@ function closeModal() {
   backdrop.hidden = true;
   updateTiers();
   document.body.style.overflow = '';
+  // A tag click can rebuild the grid while the dialog is open.
+  const name = modal.getAttribute('data-skill');
+  const card = Array.from(grid.children).find(node => node.getAttribute('data-skill') === name);
+  (card || searchEl).focus();
 }
 
-function copyText(text, btn) {
-  const done = () => {
-    btn.textContent = 'Copied ✓';
-    setTimeout(() => { btn.textContent = 'Copy'; }, 1500);
-  };
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
-  } else {
-    fallbackCopy(text, done);
+async function copyText(text, btn) {
+  if (btn.getAttribute('aria-busy') === 'true') return;
+  btn.setAttribute('aria-busy', 'true');
+  clearTimeout(btn.copyTimer);
+  btn.textContent = 'Copy';
+  let copied = false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      copied = true;
+    }
+  } catch {
+    // Some browsers reject writes outside a secure or permitted context.
   }
+  btn.removeAttribute('aria-busy');
+  if (!btn.isConnected || backdrop.hidden) return;
+  if (!copied) copied = fallbackCopy(text);
+  btn.textContent = copied ? 'Copied ✓' : 'Copy manually';
+  if (!copied) window.getSelection()?.selectAllChildren(btn.previousElementSibling);
+  btn.copyTimer = setTimeout(() => { btn.textContent = 'Copy'; }, 1500);
 }
 
-function fallbackCopy(text, done) {
+function fallbackCopy(text) {
   const area = document.createElement('textarea');
   area.value = text;
   area.style.position = 'fixed';
   area.style.opacity = '0';
   document.body.append(area);
-  area.select();
-  try { document.execCommand('copy'); done(); } finally { area.remove(); }
+  try {
+    area.select();
+    return document.execCommand('copy') === true;
+  } catch {
+    return false;
+  } finally {
+    area.remove();
+  }
 }
 
 function renderAll() {
