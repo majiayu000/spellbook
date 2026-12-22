@@ -187,6 +187,18 @@ def load_run_results(benchmark_dir: Path) -> dict:
     return results
 
 
+def _configuration_order(results: dict) -> list[str]:
+    """Keep a known primary before its baseline, regardless of discovery order."""
+    names = list(results)
+    # An old_skill folder sorts before with_skill. A baseline-only first eval
+    # can also put without_skill first. Preserve custom and multi-way orders.
+    if (len(names) == 2
+            and names[0] in ("old_skill", "without_skill")
+            and names[1] in ("with_skill", "new_skill")):
+        names.reverse()
+    return names
+
+
 def aggregate_results(results: dict) -> dict:
     """
     Aggregate run results into summary statistics.
@@ -194,7 +206,7 @@ def aggregate_results(results: dict) -> dict:
     Returns run_summary with stats for each configuration and delta.
     """
     run_summary = {}
-    configs = list(results.keys())
+    configs = _configuration_order(results)
 
     for config in configs:
         runs = results.get(config, [])
@@ -246,7 +258,7 @@ def generate_benchmark(benchmark_dir: Path, skill_name: str = "", skill_path: st
 
     # Build runs array for benchmark.json
     runs = []
-    for config in results:
+    for config in _configuration_order(results):
         for result in results[config]:
             runs.append({
                 "eval_id": result["eval_id"],

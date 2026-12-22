@@ -149,6 +149,53 @@ class BenchmarkTokenTests(unittest.TestCase):
         self.assertEqual(result["tokens"], 23)
         self.assertEqual(result["time_seconds"], 4)
 
+    def test_cli_compares_current_skill_to_old_skill_even_when_old_sorts_first(self):
+        self.write_run(grading_timing={"total_duration_seconds": 12, "total_tokens": 30})
+        old = self.write_run(config="old_skill",
+                             grading_timing={"total_duration_seconds": 9, "total_tokens": 50})
+        grading = old / "grading.json"
+        data = json.loads(grading.read_text(encoding="utf-8"))
+        data["summary"].update(passed=0, failed=1, pass_rate=0.0)
+        grading.write_text(json.dumps(data), encoding="utf-8")
+
+        result = subprocess.run([sys.executable, str(SCRIPT), str(self.root)],
+                                capture_output=True, text=True, check=True)
+        report = json.loads((self.root / "benchmark.json").read_text(encoding="utf-8"))
+        self.assertEqual([r["configuration"] for r in report["runs"]], ["with_skill", "old_skill"])
+        self.assertEqual(list(report["run_summary"]), ["with_skill", "old_skill", "delta"])
+        self.assertEqual(report["run_summary"]["delta"],
+                         {"pass_rate": "+1.00", "time_seconds": "+3.0", "tokens": "-20"})
+        self.assertIn("Delta:         +1.00", result.stdout)
+        self.assertIn("| Metric | With Skill | Old Skill | Delta |",
+                      (self.root / "benchmark.md").read_text(encoding="utf-8"))
+
+    def test_first_eval_can_have_only_baseline_without_reversing_later_comparisons(self):
+        self.write_run(config="without_skill", legacy=True, eval_id=1)
+        self.write_run(config="with_skill", legacy=True, eval_id=2)
+        self.write_run(config="without_skill", legacy=True, eval_id=2)
+        report = self.benchmark()
+        self.assertIsNone(report["metadata"]["runs_per_configuration"])
+        self.assertEqual([(r["eval_id"], r["configuration"]) for r in report["runs"]],
+                         [(2, "with_skill"), (1, "without_skill"), (2, "without_skill")])
+        self.assertEqual(list(report["run_summary"]), ["with_skill", "without_skill", "delta"])
+
+    def test_custom_and_multi_way_comparisons_keep_input_order(self):
+        run = {"pass_rate": 1, "time_seconds": 0, "tokens": 2}
+        for names in (("a", "with_skill"), ("old_skill", "control"),
+                      ("old_skill", "with_skill", "other"), ("with_skill", "new_skill")):
+            with self.subTest(names=names):
+                results = {name: [run] for name in names}
+                self.assertEqual(list(aggregate.aggregate_results(results)), [*names, "delta"])
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is needed to exercise the viewer")
+    def test_generated_viewer_pairs_primary_rows_with_primary_summary(self):
+        self.write_run(config="old_skill")
+        self.write_run(config="with_skill")
+        html = self.render_viewer(self.benchmark())
+        self.assertIn("<th>Metric</th><th>With Skill</th><th>Old Skill</th><th>Delta</th>", html)
+        self.assertIn('<tr class="benchmark-row-with"><td>With Skill</td>', html)
+        self.assertIn('<tr class="benchmark-row-without"><td>Old Skill</td>', html)
+
     def test_complete_measurements_keep_stats_and_signed_string_delta(self):
         self.write_run(timing={"total_tokens": 0})
         self.write_run(number=2, timing={"total_tokens": 20})
