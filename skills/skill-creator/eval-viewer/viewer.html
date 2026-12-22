@@ -264,8 +264,19 @@
     .grades-toggle {
       display: flex;
       align-items: center;
+      width: 100%;
+      border: 0;
+      background: transparent;
+      color: var(--text);
+      font: inherit;
+      letter-spacing: inherit;
+      text-transform: inherit;
       cursor: pointer;
       user-select: none;
+    }
+    .grades-toggle:focus-visible {
+      outline: 2px solid var(--text);
+      outline-offset: 3px;
     }
     .grades-toggle:hover {
       color: var(--accent);
@@ -578,10 +589,11 @@
       <!-- Previous Output (collapsible) -->
       <div class="section" id="prev-outputs-section" style="display:none;">
         <div class="section-header">
-          <div class="grades-toggle" onclick="togglePrevOutputs()">
-            <span class="arrow" id="prev-outputs-arrow">&#9654;</span>
+          <button type="button" class="grades-toggle" id="prev-outputs-toggle"
+                  aria-controls="prev-outputs-content" aria-expanded="false" onclick="togglePrevOutputs()">
+            <span class="arrow" id="prev-outputs-arrow" aria-hidden="true">&#9654;</span>
             Previous Output
-          </div>
+          </button>
         </div>
         <div class="grades-content" id="prev-outputs-content"></div>
       </div>
@@ -589,10 +601,11 @@
       <!-- Grades (collapsible) -->
       <div class="section" id="grades-section" style="display:none;">
         <div class="section-header">
-          <div class="grades-toggle" onclick="toggleGrades()">
-            <span class="arrow" id="grades-arrow">&#9654;</span>
+          <button type="button" class="grades-toggle" id="grades-toggle"
+                  aria-controls="grades-content" aria-expanded="false" onclick="toggleGrades()">
+            <span class="arrow" id="grades-arrow" aria-hidden="true">&#9654;</span>
             Formal Grades
-          </div>
+          </button>
         </div>
         <div class="grades-content" id="grades-content"></div>
       </div>
@@ -634,7 +647,7 @@
   <div class="done-overlay" id="done-overlay">
     <div class="done-card">
       <h2>Review Complete</h2>
-      <p>Your feedback has been saved. Go back to your Claude Code session and tell Claude you're done reviewing.</p>
+      <p id="done-message"></p>
       <div class="btn-row">
         <button onclick="closeDoneDialog()">OK</button>
       </div>
@@ -652,20 +665,23 @@
     let feedbackMap = {};  // run_id -> feedback text
     let currentIndex = 0;
     let visitedRuns = new Set();
+    let saveTimeout = null;
+    let submitted = false;
+    let saveQueue = Promise.resolve();
+    const previousCompletedWithoutComment = new Set(EMBEDDED_DATA.previous_completed_without_comment || []);
 
     // ---- Init ----
     async function init() {
-      // Load saved feedback from server — but only if this isn't a fresh
-      // iteration (indicated by previous_feedback being present). When
-      // previous feedback exists, the feedback.json on disk is stale from
-      // the prior iteration and should not pre-fill the textareas.
+      // The server saves to this workspace; previous-workspace data is display only.
+      // Preserve the fallback for templates without an explicit restore setting.
       const hasPrevious = Object.keys(EMBEDDED_DATA.previous_feedback || {}).length > 0
         || Object.keys(EMBEDDED_DATA.previous_outputs || {}).length > 0;
-      if (!hasPrevious) {
+      if (EMBEDDED_DATA.restore_feedback ?? !hasPrevious) {
         try {
           const resp = await fetch("/api/feedback");
           const data = await resp.json();
           if (data.reviews) {
+            submitted = data.status === "complete";
             for (const r of data.reviews) feedbackMap[r.run_id] = r.feedback;
           }
         } catch { /* first run, no feedback yet */ }
@@ -676,8 +692,8 @@
 
       // Wire up feedback auto-save
       const textarea = document.getElementById("feedback");
-      let saveTimeout = null;
       textarea.addEventListener("input", () => {
+        submitted = false;
         clearTimeout(saveTimeout);
         document.getElementById("feedback-status").textContent = "";
         saveTimeout = setTimeout(() => saveCurrentFeedback(), 800);
@@ -686,6 +702,7 @@
 
     // ---- Navigation ----
     function navigate(delta) {
+      if (document.getElementById("done-btn").disabled) return;
       const newIndex = currentIndex + delta;
       if (newIndex >= 0 && newIndex < EMBEDDED_DATA.runs.length) {
         saveCurrentFeedback();
@@ -713,9 +730,8 @@
 
       // Config badge
       const badge = document.getElementById("config-badge");
-      const configMatch = run.id.match(/(with_skill|without_skill|new_skill|old_skill)/);
-      if (configMatch) {
-        const config = configMatch[1];
+      const config = run.configuration;
+      if (config) {
         const isBaseline = config === "without_skill" || config === "old_skill";
         badge.textContent = config.replace(/_/g, " ");
         badge.className = "config-badge " + (isBaseline ? "config-baseline" : "config-primary");
@@ -736,8 +752,8 @@
       // Previous feedback
       const prevFb = (EMBEDDED_DATA.previous_feedback || {})[run.id];
       const prevEl = document.getElementById("prev-feedback");
-      if (prevFb) {
-        document.getElementById("prev-feedback-text").textContent = prevFb;
+      if (prevFb || previousCompletedWithoutComment.has(run.id)) {
+        document.getElementById("prev-feedback-text").textContent = prevFb || "Submitted without a comment.";
         prevEl.style.display = "block";
       } else {
         prevEl.style.display = "none";
@@ -775,18 +791,19 @@
         const fileDiv = document.createElement("div");
         fileDiv.className = "output-file";
 
-        // Always show file header with download link
         const header = document.createElement("div");
         header.className = "output-file-header";
         const nameSpan = document.createElement("span");
         nameSpan.textContent = file.name;
         header.appendChild(nameSpan);
-        const dlBtn = document.createElement("a");
-        dlBtn.className = "dl-btn";
-        dlBtn.textContent = "Download";
-        dlBtn.download = file.name;
-        dlBtn.href = getDownloadUri(file);
-        header.appendChild(dlBtn);
+        if (file.type !== "error") {
+          const dlBtn = document.createElement("a");
+          dlBtn.className = "dl-btn";
+          dlBtn.textContent = "Download";
+          dlBtn.download = file.name;
+          dlBtn.href = getDownloadUri(file);
+          header.appendChild(dlBtn);
+        }
         fileDiv.appendChild(header);
 
         const content = document.createElement("div");
@@ -859,6 +876,11 @@
       const section = document.getElementById("grades-section");
       const content = document.getElementById("grades-content");
 
+      // Reset to collapsed
+      content.classList.remove("open");
+      document.getElementById("grades-arrow").classList.remove("open");
+      document.getElementById("grades-toggle").ariaExpanded = "false";
+
       if (!run.grading) {
         section.style.display = "none";
         return;
@@ -866,10 +888,6 @@
 
       const grading = run.grading;
       section.style.display = "block";
-      // Reset to collapsed
-      content.classList.remove("open");
-      document.getElementById("grades-arrow").classList.remove("open");
-
       const summary = grading.summary || {};
       const expectations = grading.expectations || [];
 
@@ -907,8 +925,9 @@
     function toggleGrades() {
       const content = document.getElementById("grades-content");
       const arrow = document.getElementById("grades-arrow");
-      content.classList.toggle("open");
-      arrow.classList.toggle("open");
+      const open = content.classList.toggle("open");
+      arrow.classList.toggle("open", open);
+      document.getElementById("grades-toggle").ariaExpanded = String(open);
     }
 
     // ---- Previous outputs (collapsible) ----
@@ -917,16 +936,17 @@
       const content = document.getElementById("prev-outputs-content");
       const prevOutputs = (EMBEDDED_DATA.previous_outputs || {})[run.id];
 
+      // Reset to collapsed
+      content.classList.remove("open");
+      document.getElementById("prev-outputs-arrow").classList.remove("open");
+      document.getElementById("prev-outputs-toggle").ariaExpanded = "false";
+
       if (!prevOutputs || prevOutputs.length === 0) {
         section.style.display = "none";
         return;
       }
 
       section.style.display = "block";
-      // Reset to collapsed
-      content.classList.remove("open");
-      document.getElementById("prev-outputs-arrow").classList.remove("open");
-
       // Render the files into the content area
       content.innerHTML = "";
       const wrapper = document.createElement("div");
@@ -941,12 +961,14 @@
         const nameSpan = document.createElement("span");
         nameSpan.textContent = file.name;
         header.appendChild(nameSpan);
-        const dlBtn = document.createElement("a");
-        dlBtn.className = "dl-btn";
-        dlBtn.textContent = "Download";
-        dlBtn.download = file.name;
-        dlBtn.href = getDownloadUri(file);
-        header.appendChild(dlBtn);
+        if (file.type !== "error") {
+          const dlBtn = document.createElement("a");
+          dlBtn.className = "dl-btn";
+          dlBtn.textContent = "Download";
+          dlBtn.download = file.name;
+          dlBtn.href = getDownloadUri(file);
+          header.appendChild(dlBtn);
+        }
         fileDiv.appendChild(header);
 
         const fc = document.createElement("div");
@@ -974,6 +996,11 @@
           a.download = file.name;
           a.textContent = "Download " + file.name;
           fc.appendChild(a);
+        } else if (file.type === "error") {
+          const pre = document.createElement("pre");
+          pre.textContent = file.content;
+          pre.style.color = "var(--red)";
+          fc.appendChild(pre);
         }
 
         fileDiv.appendChild(fc);
@@ -986,12 +1013,29 @@
     function togglePrevOutputs() {
       const content = document.getElementById("prev-outputs-content");
       const arrow = document.getElementById("prev-outputs-arrow");
-      content.classList.toggle("open");
-      arrow.classList.toggle("open");
+      const open = content.classList.toggle("open");
+      arrow.classList.toggle("open", open);
+      document.getElementById("prev-outputs-toggle").ariaExpanded = String(open);
     }
 
     // ---- Feedback (saved to server -> feedback.json) ----
+    // The server replaces the entire file. A draft must never land after Submit.
+    function postFeedback(body) {
+      const request = saveQueue.then(async () => {
+        const response = await fetch("/api/feedback", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body,
+        });
+        if (!response.ok) throw new Error("Feedback write failed");
+      });
+      saveQueue = request.catch(() => {}); // A failed draft must not block submission.
+      return request;
+    }
+
     function saveCurrentFeedback() {
+      clearTimeout(saveTimeout);
+      if (submitted) return;
       const run = EMBEDDED_DATA.runs[currentIndex];
       const text = document.getElementById("feedback").value;
 
@@ -1009,13 +1053,11 @@
         }
       }
 
-      fetch("/api/feedback", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reviews, status: "in_progress" }),
-      }).then(() => {
+      postFeedback(JSON.stringify({ reviews, status: "in_progress" })).then(() => {
+        if (submitted) return;
         document.getElementById("feedback-status").textContent = "Saved";
       }).catch(() => {
+        if (submitted) return;
         // Static mode or server unavailable — no-op on auto-save,
         // feedback will be downloaded on final submit
         document.getElementById("feedback-status").textContent = "Will download on submit";
@@ -1024,6 +1066,21 @@
 
     // ---- Done ----
     function showDoneDialog() {
+      const doneBtn = document.getElementById("done-btn");
+      if (doneBtn.disabled) return;
+      // Empty feedback counts as approval. Don't silently approve unseen runs.
+      const unseen = EMBEDDED_DATA.runs.reduce((count, item, index) =>
+        visitedRuns.has(index) || Object.prototype.hasOwnProperty.call(feedbackMap, item.id)
+          ? count : count + 1, 0);
+      if (unseen && !window.confirm(
+        `${unseen} ${unseen === 1 ? "run has" : "runs have"} not been reviewed. ` +
+        "Submitting now will mark them complete with no feedback. Submit anyway?"
+      )) return;
+
+      clearTimeout(saveTimeout);
+      doneBtn.disabled = true;
+      document.getElementById("feedback").readOnly = true;
+      submitted = true;
       // Save current textarea to feedbackMap (but don't POST yet)
       const run = EMBEDDED_DATA.runs[currentIndex];
       const text = document.getElementById("feedback").value;
@@ -1041,11 +1098,9 @@
         reviews.push({ run_id: r.id, feedback: feedbackMap[r.id] || "", timestamp: ts });
       }
       const payload = JSON.stringify({ reviews, status: "complete" }, null, 2);
-      fetch("/api/feedback", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: payload,
-      }).then(() => {
+      const message = document.getElementById("done-message");
+      postFeedback(payload).then(() => {
+        message.textContent = "Your feedback has been saved. Go back to your Claude Code session and tell Claude you're done reviewing.";
         document.getElementById("done-overlay").classList.add("visible");
       }).catch(() => {
         // Server not available (static mode) — download as file
@@ -1054,15 +1109,26 @@
         const a = document.createElement("a");
         a.href = url;
         a.download = "feedback.json";
-        a.click();
-        URL.revokeObjectURL(url);
+        try {
+          a.click();
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+        message.textContent =
+          "Server save unavailable. Check your downloads for feedback.json and share it with your reviewer. If missing, submit again.";
         document.getElementById("done-overlay").classList.add("visible");
+      }).catch(() => {
+        submitted = false;
+        closeDoneDialog();
+        document.getElementById("feedback-status").textContent =
+          "Feedback not saved. Submit again.";
       });
     }
 
     function closeDoneDialog() {
-      // Reset status back to in_progress
-      saveCurrentFeedback();
+      // Acknowledging or browsing is not an edit. Only new input reopens the draft.
+      document.getElementById("done-btn").disabled = false;
+      document.getElementById("feedback").readOnly = false;
       document.getElementById("done-overlay").classList.remove("visible");
     }
 
@@ -1076,6 +1142,8 @@
 
     // ---- Keyboard nav ----
     document.addEventListener("keydown", (e) => {
+      // Benchmark has its own scroll area. Never visit outputs behind it.
+      if (!document.getElementById("panel-outputs").classList.contains("active")) return;
       // Don't capture when typing in textarea
       if (e.target.tagName === "TEXTAREA") return;
 

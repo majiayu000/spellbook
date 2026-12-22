@@ -57,10 +57,14 @@ def get_mime_type(path: Path) -> str:
     return mime or "application/octet-stream"
 
 
+class DuplicateRunId(ValueError):
+    """Two outputs would share one feedback entry in the review viewer."""
+
+
 def find_runs(workspace: Path) -> list[dict]:
     """Recursively find directories that contain an outputs/ subdirectory."""
     runs: list[dict] = []
-    _find_runs_recursive(workspace, workspace, runs)
+    _find_runs_recursive(workspace, workspace, runs, {})
 
     def sort_key(run: dict) -> tuple:
         # Transcript-only runs have an explicit null ID, not a missing key.
@@ -71,7 +75,9 @@ def find_runs(workspace: Path) -> list[dict]:
     return runs
 
 
-def _find_runs_recursive(root: Path, current: Path, runs: list[dict]) -> None:
+def _find_runs_recursive(
+    root: Path, current: Path, runs: list[dict], seen: dict[str, str],
+) -> None:
     if not current.is_dir():
         return
 
@@ -79,13 +85,23 @@ def _find_runs_recursive(root: Path, current: Path, runs: list[dict]) -> None:
     if outputs_dir.is_dir():
         run = build_run(root, current)
         if run:
+            # Flattened IDs are also used by existing feedback.json files.
+            # Never guess which of two colliding paths owns an old review.
+            run_id = run["id"]
+            relative = current.relative_to(root).as_posix()
+            if run_id in seen:
+                raise DuplicateRunId(
+                    f"Run ID {run_id!r} is shared by {seen[run_id]!r} and {relative!r}. "
+                    "Rename one directory and check any existing feedback before reviewing."
+                )
+            seen[run_id] = relative
             runs.append(run)
         return
 
     skip = {"node_modules", ".git", "__pycache__", "skill", "inputs"}
     for child in sorted(current.iterdir()):
         if child.is_dir() and child.name not in skip:
-            _find_runs_recursive(root, child, runs)
+            _find_runs_recursive(root, child, runs, seen)
 
 
 def build_run(root: Path, run_dir: Path) -> dict | None:
@@ -95,8 +111,12 @@ def build_run(root: Path, run_dir: Path) -> dict | None:
 
     # Repeated runs use <case>/<config>/run-N, one level deeper than single runs.
     metadata_dirs = [run_dir, run_dir.parent]
-    if re.fullmatch(r"run-\d+", run_dir.name) and run_dir.parent.parent.is_relative_to(root):
-        metadata_dirs.append(run_dir.parent.parent)
+    relative = run_dir.relative_to(root)
+    config = relative.name
+    if re.fullmatch(r"run-\d+", run_dir.name):
+        config = relative.parent.name
+        if run_dir.parent.parent.is_relative_to(root):
+            metadata_dirs.append(run_dir.parent.parent)
 
     for directory in metadata_dirs:
         candidate = directory / "eval_metadata.json"
@@ -132,7 +152,9 @@ def build_run(root: Path, run_dir: Path) -> dict | None:
     if not prompt:
         prompt = "(No prompt found)"
 
-    run_id = str(run_dir.relative_to(root)).replace("/", "-").replace("\\", "-")
+    # Keep the feedback key stable, but do not infer the configuration from
+    # this flattened ID: an eval name can itself contain "with_skill".
+    run_id = str(relative).replace("/", "-").replace("\\", "-")
 
     # Collect output files
     outputs_dir = run_dir / "outputs"
@@ -144,7 +166,12 @@ def build_run(root: Path, run_dir: Path) -> dict | None:
 
     # Load grading if present
     grading = None
-    for candidate in [run_dir / "grading.json", run_dir.parent / "grading.json"]:
+    # Case metadata can be shared, but a numbered run owns its grades.
+    # Preserve the parent fallback for unnumbered legacy layouts only.
+    grade_paths = [run_dir / "grading.json"]
+    if not re.fullmatch(r"run-\d+", run_dir.name):
+        grade_paths.append(run_dir.parent / "grading.json")
+    for candidate in grade_paths:
         if candidate.exists():
             try:
                 grading = json.loads(candidate.read_text())
@@ -155,6 +182,7 @@ def build_run(root: Path, run_dir: Path) -> dict | None:
 
     return {
         "id": run_id,
+        "configuration": config if config in ("with_skill", "without_skill", "new_skill", "old_skill") else None,
         "prompt": prompt,
         "eval_id": eval_id,
         "outputs": output_files,
@@ -171,7 +199,7 @@ def embed_file(path: Path) -> dict:
         try:
             content = path.read_text(errors="replace")
         except OSError:
-            content = "(Error reading file)"
+            return {"name": path.name, "type": "error", "content": "(Error reading file)"}
         return {
             "name": path.name,
             "type": "text",
@@ -229,7 +257,7 @@ def embed_file(path: Path) -> dict:
 def load_previous_iteration(workspace: Path) -> dict[str, dict]:
     """Load previous iteration's feedback and outputs.
 
-    Returns a map of run_id -> {"feedback": str, "outputs": list[dict]}.
+    Returns feedback and outputs keyed by run ID, with a flag for submitted blank comments.
     """
     result: dict[str, dict] = {}
 
@@ -242,7 +270,8 @@ def load_previous_iteration(workspace: Path) -> dict[str, dict]:
             feedback_map = {
                 r["run_id"]: r["feedback"]
                 for r in data.get("reviews", [])
-                if r.get("feedback", "").strip()
+                if isinstance(r.get("feedback"), str)
+                and (r["feedback"].strip() or data.get("status") == "complete")
             }
         except (json.JSONDecodeError, OSError, KeyError):
             pass
@@ -251,14 +280,17 @@ def load_previous_iteration(workspace: Path) -> dict[str, dict]:
     prev_runs = find_runs(workspace)
     for run in prev_runs:
         result[run["id"]] = {
-            "feedback": feedback_map.get(run["id"], ""),
+            "feedback": "",
             "outputs": run.get("outputs", []),
         }
 
-    # Also add feedback for run_ids that had feedback but no matching run
+    # Feedback may survive even when the previous output directory is gone.
     for run_id, fb in feedback_map.items():
-        if run_id not in result:
-            result[run_id] = {"feedback": fb, "outputs": []}
+        entry = result.setdefault(run_id, {"feedback": "", "outputs": []})
+        if fb.strip():
+            entry["feedback"] = fb
+        else:
+            entry["completed_without_comment"] = True
 
     return result
 
@@ -268,26 +300,33 @@ def generate_html(
     skill_name: str,
     previous: dict[str, dict] | None = None,
     benchmark: dict | None = None,
+    *,
+    restore_feedback: bool = False,
 ) -> str:
-    """Generate the complete standalone HTML page with embedded data."""
+    """Generate the review HTML, restoring saved feedback only in server mode."""
     template_path = Path(__file__).parent / "viewer.html"
     template = template_path.read_text()
 
-    # Build previous_feedback and previous_outputs maps for the template
+    # Keep blank submitted reviews distinct from missing feedback.
     previous_feedback: dict[str, str] = {}
     previous_outputs: dict[str, list[dict]] = {}
+    previous_completed_without_comment: list[str] = []
     if previous:
         for run_id, data in previous.items():
             if data.get("feedback"):
                 previous_feedback[run_id] = data["feedback"]
             if data.get("outputs"):
                 previous_outputs[run_id] = data["outputs"]
+            if data.get("completed_without_comment"):
+                previous_completed_without_comment.append(run_id)
 
     embedded = {
         "skill_name": skill_name,
         "runs": runs,
+        "previous_completed_without_comment": previous_completed_without_comment,
         "previous_feedback": previous_feedback,
         "previous_outputs": previous_outputs,
+        "restore_feedback": restore_feedback,
     }
     if benchmark:
         embedded["benchmark"] = benchmark
@@ -348,14 +387,18 @@ class ReviewHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         if self.path == "/" or self.path == "/index.html":
             # Regenerate HTML on each request (re-scans workspace for new outputs)
-            runs = find_runs(self.workspace)
+            try:
+                runs = find_runs(self.workspace)
+            except DuplicateRunId as exc:
+                self.send_error(409, explain=str(exc))
+                return
             benchmark = None
             if self.benchmark_path and self.benchmark_path.exists():
                 try:
                     benchmark = json.loads(self.benchmark_path.read_text())
                 except (json.JSONDecodeError, OSError):
                     pass
-            html = generate_html(runs, self.skill_name, self.previous, benchmark)
+            html = generate_html(runs, self.skill_name, self.previous, benchmark, restore_feedback=True)
             content = html.encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -424,7 +467,10 @@ def main() -> None:
         print(f"Error: {workspace} is not a directory", file=sys.stderr)
         sys.exit(1)
 
-    runs = find_runs(workspace)
+    try:
+        runs = find_runs(workspace)
+    except DuplicateRunId as exc:
+        parser.error(str(exc))
     if not runs:
         print(f"No runs found in {workspace}", file=sys.stderr)
         sys.exit(1)
@@ -434,7 +480,13 @@ def main() -> None:
 
     previous: dict[str, dict] = {}
     if args.previous_workspace:
-        previous = load_previous_iteration(args.previous_workspace.resolve())
+        previous_workspace = args.previous_workspace.resolve()
+        if previous_workspace == workspace:
+            parser.error("--previous-workspace must differ from the active workspace")
+        try:
+            previous = load_previous_iteration(previous_workspace)
+        except DuplicateRunId as exc:
+            parser.error(f"Previous workspace: {exc}")
 
     benchmark_path = args.benchmark.resolve() if args.benchmark else None
     benchmark = None
