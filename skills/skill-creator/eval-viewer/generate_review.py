@@ -95,8 +95,12 @@ def build_run(root: Path, run_dir: Path) -> dict | None:
 
     # Repeated runs use <case>/<config>/run-N, one level deeper than single runs.
     metadata_dirs = [run_dir, run_dir.parent]
-    if re.fullmatch(r"run-\d+", run_dir.name) and run_dir.parent.parent.is_relative_to(root):
-        metadata_dirs.append(run_dir.parent.parent)
+    relative = run_dir.relative_to(root)
+    config = relative.name
+    if re.fullmatch(r"run-\d+", run_dir.name):
+        config = relative.parent.name
+        if run_dir.parent.parent.is_relative_to(root):
+            metadata_dirs.append(run_dir.parent.parent)
 
     for directory in metadata_dirs:
         candidate = directory / "eval_metadata.json"
@@ -132,7 +136,9 @@ def build_run(root: Path, run_dir: Path) -> dict | None:
     if not prompt:
         prompt = "(No prompt found)"
 
-    run_id = str(run_dir.relative_to(root)).replace("/", "-").replace("\\", "-")
+    # Keep the feedback key stable, but do not infer the configuration from
+    # this flattened ID: an eval name can itself contain "with_skill".
+    run_id = str(relative).replace("/", "-").replace("\\", "-")
 
     # Collect output files
     outputs_dir = run_dir / "outputs"
@@ -155,6 +161,7 @@ def build_run(root: Path, run_dir: Path) -> dict | None:
 
     return {
         "id": run_id,
+        "configuration": config if config in ("with_skill", "without_skill", "new_skill", "old_skill") else None,
         "prompt": prompt,
         "eval_id": eval_id,
         "outputs": output_files,

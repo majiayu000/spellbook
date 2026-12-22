@@ -1,6 +1,7 @@
 """Exercise the static review CLI with synthetic files, without a server or browser."""
 
 import json
+import shutil
 import subprocess
 import sys
 import unittest
@@ -45,6 +46,45 @@ class StaticReviewTests(unittest.TestCase):
         self.assertEqual([(r["eval_id"], r["prompt"]) for r in runs], [(0, "Summarize")] * 2)
         self.assertEqual([r["id"] for r in runs],
                          ["eval-summary-with_skill-run-1", "runs-eval-summary-with_skill-run-1"])
+
+    def test_badge_configuration_comes_from_the_directory_not_the_case_name(self):
+        cases = {
+            "eval-with_skill/without_skill": "without_skill",
+            "runs/eval-old_skill/new_skill/run-10": "new_skill",
+            "eval-without_skill/with_skill/run-1": "with_skill",
+            "eval-new_skill/old_skill": "old_skill",
+            "eval-with_skill/control-with_skill/run-2": None,
+            "run-3": None,
+        }
+        for path in cases:
+            self.add_run(path)
+        runs = self.review_runs()
+        self.assertEqual({r["id"]: r["configuration"] for r in runs},
+                         {path.replace("/", "-"): config for path, config in cases.items()})
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is needed to exercise the viewer")
+    def test_badge_does_not_invert_baseline_or_label_a_custom_config(self):
+        self.add_run("eval-with_skill/without_skill")
+        self.add_run("eval-old_skill/new_skill/run-10")
+        self.add_run("eval-with_skill/control-with_skill/run-2")
+        runs = self.review_runs()
+        source = SCRIPT.with_name("viewer.html").read_text(encoding="utf-8")
+        badge = source.split("      // Config badge", 1)[1].split("      // Outputs", 1)[0]
+        program = (
+            "const element = {style: {}};\n"
+            "const document = {getElementById: () => element};\n"
+            f"const runs = {json.dumps(runs)};\n"
+            "const result = {};\nfor (const run of runs) {\n"
+            + badge +
+            "result[run.id] = badge.style.display === 'none' ? null : [badge.textContent, badge.className];\n"
+            "}\nconsole.log(JSON.stringify(result));\n"
+        )
+        output = subprocess.run(["node", "-e", program], capture_output=True, text=True, check=True)
+        self.assertEqual(json.loads(output.stdout), {
+            "eval-with_skill-without_skill": ["without skill", "config-badge config-baseline"],
+            "eval-old_skill-new_skill-run-10": ["new skill", "config-badge config-primary"],
+            "eval-with_skill-control-with_skill-run-2": None,
+        })
 
     def test_nearest_metadata_wins_per_field(self):
         run = self.add_run("eval-3/with_skill/run-1")
