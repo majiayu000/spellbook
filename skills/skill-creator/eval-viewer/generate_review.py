@@ -57,10 +57,14 @@ def get_mime_type(path: Path) -> str:
     return mime or "application/octet-stream"
 
 
+class DuplicateRunId(ValueError):
+    """Two outputs would share one feedback entry in the review viewer."""
+
+
 def find_runs(workspace: Path) -> list[dict]:
     """Recursively find directories that contain an outputs/ subdirectory."""
     runs: list[dict] = []
-    _find_runs_recursive(workspace, workspace, runs)
+    _find_runs_recursive(workspace, workspace, runs, {})
 
     def sort_key(run: dict) -> tuple:
         # Transcript-only runs have an explicit null ID, not a missing key.
@@ -71,7 +75,9 @@ def find_runs(workspace: Path) -> list[dict]:
     return runs
 
 
-def _find_runs_recursive(root: Path, current: Path, runs: list[dict]) -> None:
+def _find_runs_recursive(
+    root: Path, current: Path, runs: list[dict], seen: dict[str, str],
+) -> None:
     if not current.is_dir():
         return
 
@@ -79,13 +85,23 @@ def _find_runs_recursive(root: Path, current: Path, runs: list[dict]) -> None:
     if outputs_dir.is_dir():
         run = build_run(root, current)
         if run:
+            # Flattened IDs are also used by existing feedback.json files.
+            # Never guess which of two colliding paths owns an old review.
+            run_id = run["id"]
+            relative = current.relative_to(root).as_posix()
+            if run_id in seen:
+                raise DuplicateRunId(
+                    f"Run ID {run_id!r} is shared by {seen[run_id]!r} and {relative!r}. "
+                    "Rename one directory and check any existing feedback before reviewing."
+                )
+            seen[run_id] = relative
             runs.append(run)
         return
 
     skip = {"node_modules", ".git", "__pycache__", "skill", "inputs"}
     for child in sorted(current.iterdir()):
         if child.is_dir() and child.name not in skip:
-            _find_runs_recursive(root, child, runs)
+            _find_runs_recursive(root, child, runs, seen)
 
 
 def build_run(root: Path, run_dir: Path) -> dict | None:
@@ -355,7 +371,11 @@ class ReviewHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         if self.path == "/" or self.path == "/index.html":
             # Regenerate HTML on each request (re-scans workspace for new outputs)
-            runs = find_runs(self.workspace)
+            try:
+                runs = find_runs(self.workspace)
+            except DuplicateRunId as exc:
+                self.send_error(409, explain=str(exc))
+                return
             benchmark = None
             if self.benchmark_path and self.benchmark_path.exists():
                 try:
@@ -431,7 +451,10 @@ def main() -> None:
         print(f"Error: {workspace} is not a directory", file=sys.stderr)
         sys.exit(1)
 
-    runs = find_runs(workspace)
+    try:
+        runs = find_runs(workspace)
+    except DuplicateRunId as exc:
+        parser.error(str(exc))
     if not runs:
         print(f"No runs found in {workspace}", file=sys.stderr)
         sys.exit(1)
@@ -441,7 +464,10 @@ def main() -> None:
 
     previous: dict[str, dict] = {}
     if args.previous_workspace:
-        previous = load_previous_iteration(args.previous_workspace.resolve())
+        try:
+            previous = load_previous_iteration(args.previous_workspace.resolve())
+        except DuplicateRunId as exc:
+            parser.error(f"Previous workspace: {exc}")
 
     benchmark_path = args.benchmark.resolve() if args.benchmark else None
     benchmark = None
