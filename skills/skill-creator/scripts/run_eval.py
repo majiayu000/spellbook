@@ -123,20 +123,20 @@ def run_single_query(
 
         try:
             while time.time() - start_time < timeout:
-                if process.poll() is not None:
-                    remaining = process.stdout.read()
-                    if remaining:
-                        buffer += remaining.decode("utf-8", errors="replace")
-                    break
-
+                # An exited producer can still have complete events in the pipe.
+                # Drain through the same parser until EOF, not just until exit.
                 ready, _, _ = select.select([process.stdout], [], [], 1.0)
                 if not ready:
                     continue
 
                 chunk = os.read(process.stdout.fileno(), 8192)
-                if not chunk:
+                if chunk:
+                    buffer += chunk.decode("utf-8", errors="replace")
+                elif buffer:
+                    # A final JSON record need not end in a newline.
+                    buffer += "\n"
+                else:
                     break
-                buffer += chunk.decode("utf-8", errors="replace")
 
                 while "\n" in buffer:
                     line, buffer = buffer.split("\n", 1)
@@ -193,6 +193,9 @@ def run_single_query(
 
                     elif event.get("type") == "result":
                         return triggered
+
+                if not chunk:
+                    break
         finally:
             # Clean up process on any exit path (return, exception, timeout)
             if process.poll() is None:
