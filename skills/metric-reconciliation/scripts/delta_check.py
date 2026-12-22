@@ -14,53 +14,71 @@ from __future__ import annotations
 
 import json
 import sys
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
+
+
+class InputError(ValueError):
+    """The reconciliation file is missing or does not match the documented shape."""
+
+
+def number(value: object, label: str) -> Decimal:
+    # bool is an int in Python, and NaN/Infinity would make the comparison meaningless.
+    if isinstance(value, bool) or not isinstance(value, (int, float, str, Decimal)):
+        raise InputError(f"{label} must be a number")
+    try:
+        parsed = Decimal(str(value))
+    except InvalidOperation:
+        parsed = Decimal("NaN")
+    if not parsed.is_finite():
+        raise InputError(f"{label} must be a number, got {value!r}")
+    return parsed
 
 
 def load(path: Path) -> dict:
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        raise SystemExit(f"input not found: {path}")
-    except json.JSONDecodeError as exc:
-        raise SystemExit(f"invalid JSON in {path}: {exc}")
+        # Keep the decimal digits as written instead of rounding through float.
+        data = json.loads(path.read_text(encoding="utf-8"), parse_float=Decimal)
+    except OSError as exc:
+        raise InputError(f"cannot read {path}: {exc.strerror}") from exc
+    except ValueError as exc:
+        raise InputError(f"invalid JSON in {path}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise InputError("top level must be an object")
+    return data
 
 
-def main(argv: list[str]) -> int:
-    if not argv:
-        print("usage: delta_check.py reconciliation.json [--tolerance 0.01]", file=sys.stderr)
-        return 2
+def side(data: dict, name: str) -> Decimal:
+    entry = data.get(name)
+    if not isinstance(entry, dict) or "value" not in entry:
+        raise InputError(f"missing {name}.value")
+    return number(entry["value"], f"{name}.value")
 
-    tolerance = 0.01
-    if "--tolerance" in argv:
-        i = argv.index("--tolerance")
-        try:
-            tolerance = float(argv[i + 1])
-        except (IndexError, ValueError):
-            print("--tolerance needs a number", file=sys.stderr)
-            return 2
-        del argv[i:i + 2]
 
-    data = load(Path(argv[0]))
-    try:
-        canonical = float(data["canonical"]["value"])
-        alternate = float(data["alternate"]["value"])
-    except (KeyError, TypeError, ValueError) as exc:
-        print(f"missing canonical/alternate value: {exc}", file=sys.stderr)
-        return 2
+def check(data: dict, tolerance: Decimal) -> int:
+    gap = side(data, "alternate") - side(data, "canonical")
+    if "tolerance" in data:
+        tolerance = number(data["tolerance"], "tolerance")
+    if tolerance < 0:
+        raise InputError("tolerance must not be negative")
 
-    tolerance = float(data.get("tolerance", tolerance))
-    gap = alternate - canonical
-    explained = 0.0
+    rows = data.get("rows")
+    if not isinstance(rows, list):
+        raise InputError("rows must be a list")
+    explained = Decimal(0)
     open_rows = []
-    for idx, row in enumerate(data.get("rows", [])):
-        amount = float(row.get("amount", 0.0))
+    for idx, row in enumerate(rows):
+        if not isinstance(row, dict):
+            raise InputError(f"row {idx} must be an object")
+        cause = row.get("cause", "?")
+        if "amount" not in row:
+            raise InputError(f"row {idx} ({cause}) has no amount")
+        amount = number(row["amount"], f"row {idx} ({cause}) amount")
         if row.get("open"):
-            open_rows.append((idx, row.get("cause", "?"), amount))
+            open_rows.append((idx, cause, amount))
             continue
         if not row.get("evidence"):
-            print(f"row {idx} ({row.get('cause', '?')}) has no evidence", file=sys.stderr)
-            return 2
+            raise InputError(f"row {idx} ({cause}) has no evidence")
         explained += amount
 
     residual = gap - explained
@@ -75,6 +93,24 @@ def main(argv: list[str]) -> int:
         return 0
     print("UNBALANCED: report the residual as an open item")
     return 1
+
+
+def main(argv: list[str]) -> int:
+    args = list(argv)
+    try:
+        tolerance = Decimal("0.01")
+        if "--tolerance" in args:
+            i = args.index("--tolerance")
+            if i + 1 >= len(args):
+                raise InputError("--tolerance needs a number")
+            tolerance = number(args[i + 1], "--tolerance")
+            del args[i:i + 2]
+        if len(args) != 1:
+            raise InputError("usage: delta_check.py reconciliation.json [--tolerance 0.01]")
+        return check(load(Path(args[0])), tolerance)
+    except InputError as exc:
+        print(exc, file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":
