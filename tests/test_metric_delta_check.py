@@ -1,0 +1,72 @@
+"""Exit codes of the metric-reconciliation completion gate."""
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+SCRIPT = Path(__file__).resolve().parents[1] / "skills/metric-reconciliation/scripts/delta_check.py"
+
+
+def run(tmp_path, content, *args):
+    source = tmp_path / "reconciliation.json"
+    source.write_text(content if isinstance(content, str) else json.dumps(content), encoding="utf-8")
+    return subprocess.run([sys.executable, str(SCRIPT), str(source), *args],
+                          capture_output=True, text=True)
+
+
+def report(*rows, **extra):
+    return {"canonical": {"value": 100}, "alternate": {"value": 200}, "rows": list(rows), **extra}
+
+
+def row(amount, **extra):
+    return {"cause": "refunds", "amount": amount, "evidence": "ledger filter", **extra}
+
+
+@pytest.mark.parametrize(("data", "code"), [
+    (report(row(100)), 0),
+    (report(row(99.99)), 0),  # The tolerance is inclusive, exactly at the boundary.
+    (report(row(99.98)), 1),
+    (report(row(99.98), tolerance=0.02), 0),
+    (report(row(60), row(40, open=True)), 1),  # Open rows never close the gap.
+    (report(row(100), row(5, open=True)), 0),
+    (report(), 1),
+])
+def test_balance(tmp_path, data, code):
+    result = run(tmp_path, data)
+    assert result.returncode == code, result.stdout + result.stderr
+    assert ("UNBALANCED" in result.stdout) == (code == 1)
+
+
+@pytest.mark.parametrize("bad", [
+    {"cause": "unknown", "evidence": "ledger filter"},
+    {"cause": "unknown", "evidence": "ledger filter", "open": True},
+    row("abc"), row("abc", open=True), row(None), row(True), row(float("nan")),
+    {"cause": "unknown", "amount": 0},
+    "not an object",
+])
+def test_malformed_row_is_not_reported_as_a_balance_result(tmp_path, bad):
+    result = run(tmp_path, report(row(100), bad))
+    assert result.returncode == 2
+    assert "BALANCED" not in result.stdout
+    assert "row 1" in result.stderr
+    assert "Traceback" not in result.stderr
+
+
+@pytest.mark.parametrize("content", [
+    "{", "[]", {"canonical": {"value": 1}, "rows": []}, report(tolerance="wide"),
+    report(tolerance=-1), {"canonical": {"value": 1}, "alternate": {"value": 1}},
+])
+def test_malformed_file_exits_two(tmp_path, content):
+    result = run(tmp_path, content)
+    assert result.returncode == 2
+    assert result.stderr and "Traceback" not in result.stderr
+
+
+def test_missing_file_and_bad_option_exit_two(tmp_path):
+    missing = subprocess.run([sys.executable, str(SCRIPT), str(tmp_path / "none.json")],
+                             capture_output=True, text=True)
+    assert missing.returncode == 2
+    assert run(tmp_path, report(row(100)), "--tolerance").returncode == 2

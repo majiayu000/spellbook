@@ -1051,6 +1051,22 @@
     ]
   },
   {
+    "name": "metric-reconciliation",
+    "category": "Product Lifecycle",
+    "format": "directory",
+    "path": "skills/metric-reconciliation/SKILL.md",
+    "description": "Use when two systems disagree on the same business number (revenue, orders, sessions, customers, leads), or when the user asks which figure to trust. Traces the metric to its owner system, isolates the definition difference that explains the gap, and reports one canonical answer with its cited source.",
+    "language": "en",
+    "compatibility": {
+      "runtimes": [
+        "unspecified"
+      ]
+    },
+    "tags": [
+      "observability"
+    ]
+  },
+  {
     "name": "model-inference-optimize",
     "category": "AI & Agent Workflow",
     "format": "directory",
