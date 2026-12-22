@@ -473,6 +473,8 @@ Contributions welcome! Please read our [Contributing Guide](./CONTRIBUTING.md) f
 - Have a skill idea? [Open a feature request](https://github.com/majiayu000/spellbook/issues/new/choose)
 - Want to contribute? [Submit a PR](https://github.com/majiayu000/spellbook/pulls)
 
+If a Spellbook workflow saves you time, you can support my work on [Ko-fi](https://ko-fi.com/lifcc) or [Afdian](https://ifdian.net/a/lifcc). Your support helps me test skills across Claude Code and Codex as both tools change.
+
 ---
 
 ## The Agent Infra Stack

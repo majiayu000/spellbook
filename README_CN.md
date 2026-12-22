@@ -466,6 +466,8 @@ Spellbook 目前处于 pre-1.0 阶段。最新版本为
 - 有技能想法？[提交功能请求](https://github.com/majiayu000/spellbook/issues/new/choose)
 - 想要贡献？[提交 PR](https://github.com/majiayu000/spellbook/pulls)
 
+如果 Spellbook 帮你省了时间，欢迎通过[爱发电](https://ifdian.net/a/lifcc)或 [Ko-fi](https://ko-fi.com/lifcc) 请我喝杯咖啡，支持我在 Claude Code 和 Codex 更新后继续测试常用技能。
+
 ---
 
 ## 许可证
