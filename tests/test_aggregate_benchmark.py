@@ -404,6 +404,14 @@ class BenchmarkTokenTests(unittest.TestCase):
         self.assertIn('assertion-status fail">✗', output)
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is needed to exercise the viewer")
+    def test_breakdown_escapes_custom_configuration_names(self):
+        html = self.render_viewer({"runs": [
+            {"eval_id": 1, "configuration": "a<b>&c", "run_number": 1, "result": {"pass_rate": 1}},
+        ]})
+        self.assertEqual(html.count("<td>A&lt;B&gt;&amp;C</td>"), 2)
+        self.assertNotIn("<B>", html)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is needed to exercise the viewer")
     def test_recovered_execution_errors_are_not_crashes(self):
         def run(number, **metrics):
             return {"eval_id": 1, "configuration": "with_skill", "run_number": number,

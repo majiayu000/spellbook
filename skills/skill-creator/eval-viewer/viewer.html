@@ -1328,7 +1328,7 @@
               }
               const prClass = rateClass(r.pass_rate);
               html += '<tr class="' + rowClass + '">';
-              html += "<td>" + configLabel + "</td>";
+              html += "<td>" + escapeHtml(configLabel) + "</td>";
               html += "<td>" + run.run_number + "</td>";
               html += '<td class="' + prClass + '">' + rateLabel(r.pass_rate) + " (" + countLabel(r.passed) + "/" + countLabel(r.total) + ")</td>";
               if (hasTime) html += "<td>" + (r.time_seconds != null ? r.time_seconds.toFixed(1) : "—") + "</td>";
@@ -1342,7 +1342,7 @@
             const avgRate = rates.every(isRate) ? rates.reduce((a, b) => a + b, 0) / rates.length : null;
             const avgPrClass = rateClass(avgRate);
             html += '<tr class="benchmark-row-avg ' + rowClass + '">';
-            html += "<td>" + configLabel + "</td>";
+            html += "<td>" + escapeHtml(configLabel) + "</td>";
             html += "<td>Avg</td>";
             html += '<td class="' + avgPrClass + '">' + rateLabel(avgRate) + "</td>";
             if (hasTime) {
