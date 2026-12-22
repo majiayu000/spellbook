@@ -356,7 +356,8 @@ class BenchmarkTokenTests(unittest.TestCase):
         program = (
             "const elements = {};\n"
             "const document = {getElementById: id => elements[id] ||= {style: {}}};\n"
-            "const escapeHtml = value => String(value);\n"
+            "const escapeHtml = value => String(value).replace(/&/g, '&amp;')"
+            ".replace(/</g, '&lt;').replace(/>/g, '&gt;');\n"
             f"const EMBEDDED_DATA = {{benchmark: {json.dumps(benchmark)}}};\n"
             + renderer + "\nrenderBenchmark();\nconsole.log(elements['benchmark-content'].innerHTML);\n"
         )
