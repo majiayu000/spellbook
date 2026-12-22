@@ -404,6 +404,21 @@ class BenchmarkTokenTests(unittest.TestCase):
         self.assertIn('assertion-status fail">✗', output)
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is needed to exercise the viewer")
+    def test_recovered_execution_errors_are_not_crashes(self):
+        def run(number, **metrics):
+            return {"eval_id": 1, "configuration": "with_skill", "run_number": number,
+                    "result": {"pass_rate": 1, "passed": 1, "total": 1, **metrics}}
+
+        runs = [run(1, errors=2), run(2, errors=0), run(3), run(4, errors=None)]
+        html = self.render_viewer({"runs": runs})
+        self.assertNotIn("Crashes During Execution", html)
+        self.assertIn("<th>Execution Errors</th>", html)
+        for number, expected in enumerate(("2", "0", "—", "—"), start=1):
+            row = html.split(f"<td>With Skill</td><td>{number}</td>", 1)[1].split("</tr>", 1)[0]
+            self.assertIn(f"100% (1/1)</td><td>{expected}</td>", row)
+        self.assertNotIn("<th>Execution Errors</th>", self.render_viewer({"runs": runs[1:]}))
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is needed to exercise the viewer")
     def test_viewer_renders_unknown_and_measured_zero_tokens(self):
         self.write_run()
         self.write_run(config="without_skill", timing={"total_tokens": 0})
