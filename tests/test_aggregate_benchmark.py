@@ -490,6 +490,30 @@ class BenchmarkTokenTests(unittest.TestCase):
         self.assertIn('Run 2 (3/3): right &quot;margin&quot;">✗', mixed)
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is needed to exercise the viewer")
+    def test_breakdown_preserves_token_measurements_without_partial_means(self):
+        self.write_run(number=1, grading_timing={"total_tokens": 17, "total_duration_seconds": 2})
+        self.write_run(number=3)
+        self.write_run(config="without_skill", number=1, timing={"total_tokens": 0})
+        self.write_run(config="without_skill", number=2, timing={"total_tokens": 9})
+        self.write_run(eval_id=2)
+
+        html = self.render_viewer(self.benchmark())
+        summary, first, second = html.split("<h4 ")
+        self.assertIn("<strong>Tokens</strong></td><td>—</td>", summary)
+        self.assertIn("<th>Time (s)</th><th>Tokens</th>", first)
+        self.assertIn("<td>With Skill</td><td>1</td>", first)
+
+        def row(config, run):
+            return first.split(f"<td>{config}</td><td>{run}</td>", 1)[1].split("</tr>", 1)[0]
+
+        self.assertTrue(row("With Skill", 1).endswith("<td>17</td>"))
+        self.assertTrue(row("With Skill", 3).endswith("<td>—</td>"))
+        self.assertTrue(row("With Skill", "Avg").endswith("<td>—</td>"))
+        self.assertTrue(row("Without Skill", 1).endswith("<td>0</td>"))
+        self.assertTrue(row("Without Skill", "Avg").endswith("<td>4.5</td>"))
+        self.assertNotIn("<th>Tokens</th>", second)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is needed to exercise the viewer")
     def test_assertions_keep_slots_for_loaded_runs_without_results(self):
         def run(config, number, expectations):
             return {"eval_id": 1, "configuration": config, "run_number": number,

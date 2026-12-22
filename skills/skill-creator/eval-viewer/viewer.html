@@ -1279,12 +1279,19 @@
 
         for (const evalId of evalIds) {
           const evalRuns = runs.filter(r => r.eval_id === evalId);
+          // A missing measurement suppresses the summary mean, not the known runs.
+          const tokenCount = run => {
+            const value = run.result?.tokens;
+            return Number.isSafeInteger(value) && value >= 0 ? value : null;
+          };
+          const hasTokens = evalRuns.some(run => tokenCount(run) !== null);
           const evalName = evalRuns[0] && evalRuns[0].eval_name ? evalRuns[0].eval_name : "Eval " + evalId;
 
           html += "<h4 style='font-family: Poppins, sans-serif; margin: 1rem 0 0.5rem; color: var(--text);'>" + escapeHtml(evalName) + "</h4>";
           html += '<table class="benchmark-table">';
           html += "<thead><tr><th>Config</th><th>Run</th><th>Pass Rate</th>";
           if (hasTime) html += "<th>Time (s)</th>";
+          if (hasTokens) html += "<th>Tokens</th>";
           if (hasErrors) html += "<th>Crashes During Execution</th>";
           html += "</tr></thead>";
           html += "<tbody>";
@@ -1320,6 +1327,7 @@
               html += "<td>" + run.run_number + "</td>";
               html += '<td class="' + prClass + '">' + rateLabel(r.pass_rate) + " (" + countLabel(r.passed) + "/" + countLabel(r.total) + ")</td>";
               if (hasTime) html += "<td>" + (r.time_seconds != null ? r.time_seconds.toFixed(1) : "—") + "</td>";
+              if (hasTokens) html += "<td>" + (tokenCount(run) ?? "—") + "</td>";
               if (hasErrors) html += "<td>" + (r.errors || 0) + "</td>";
               html += "</tr>";
             }
@@ -1335,6 +1343,12 @@
             if (hasTime) {
               const times = configRuns.map(r => (r.result || {}).time_seconds).filter(t => t != null);
               html += "<td>" + (times.length ? (times.reduce((a, b) => a + b, 0) / times.length).toFixed(1) : "—") + "</td>";
+            }
+            if (hasTokens) {
+              const counts = configRuns.map(tokenCount);
+              const total = counts.includes(null) ? null : counts.reduce((a, b) => a + b, 0);
+              const mean = Number.isSafeInteger(total) ? (total / counts.length).toFixed(1) : "—";
+              html += "<td>" + mean + "</td>";
             }
             if (hasErrors) html += "<td></td>";
             html += "</tr>";
