@@ -70,7 +70,9 @@ def check(data: dict, tolerance: Decimal) -> int:
     for idx, row in enumerate(rows):
         if not isinstance(row, dict):
             raise InputError(f"row {idx} must be an object")
-        cause = row.get("cause", "?")
+        cause = row.get("cause")
+        if not isinstance(cause, str) or not cause.strip():
+            raise InputError(f"row {idx} must have non-blank cause text")
         if "amount" not in row:
             raise InputError(f"row {idx} ({cause}) has no amount")
         amount = number(row["amount"], f"row {idx} ({cause}) amount")
