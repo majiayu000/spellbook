@@ -154,6 +154,24 @@ class ReleaseNotesTests(unittest.TestCase):
                 self.assertEqual(out, "")
                 self.assertIn(f"README_CN.md: pins {stale} instead of v0.2.0", err)
 
+    def test_check_docs_reads_quoted_version_arguments(self):
+        for gap, quote in ((" ", "'"), (" ", '"'), ("\t", ""), ("   ", "")):
+            with self.subTest(gap=gap, quote=quote):
+                root = self.make_repo()
+                readme = root / "README_CN.md"
+                # A valid pin elsewhere must not hide an older installer argument.
+                with readme.open("a", encoding="utf-8") as handle:
+                    handle.write(f"\n./install.sh --version{gap}{quote}v0.1.0{quote} --target all\n")
+                code, out, err = self.run_main("v0.2.0", "--check-docs", "--root", str(root))
+                self.assertEqual(code, 1)
+                self.assertEqual(out, "")
+                self.assertIn("README_CN.md: pins v0.1.0 instead of v0.2.0", err)
+
+                # A quoted current tag is also a valid pin without any unquoted example.
+                readme.write_text(f"./install.sh --version{gap}{quote}v0.2.0{quote}\n", encoding="utf-8")
+                code, _, err = self.run_main("v0.2.0", "--check-docs", "--root", str(root))
+                self.assertEqual(code, 0, err)
+
     def test_check_docs_reports_missing_pins(self):
         root = self.make_repo()
         (root / "README_CN.md").write_text("no install command here\n", encoding="utf-8")

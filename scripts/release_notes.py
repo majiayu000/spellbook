@@ -25,10 +25,11 @@ FENCE_PATTERN = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 DATE_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}")
 PINNED_DOCS = ("README.md", "README_CN.md", "docs/installation.md")
 # Keep prerelease/build suffixes for comparison instead of accepting a matching prefix.
-PIN_CANDIDATE = r"(v\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]+)?)"
+PIN_CANDIDATE = r"(?P<pin>v\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]+)?)"
 PINNED_REF_PATTERNS = (
     re.compile(rf"spellbook/{PIN_CANDIDATE}/install\.sh"),
-    re.compile(rf"--version {PIN_CANDIDATE}"),
+    # Quotes group shell arguments but do not change the ref passed to install.sh.
+    re.compile(rf"""--version[ \t]+(?P<quote>['"]?){PIN_CANDIDATE}(?P=quote)"""),
 )
 
 
@@ -91,7 +92,7 @@ def check_pinned_docs(root: Path, tag: str) -> list[str]:
             problems.append(f"{relative}: file not found")
             continue
         text = path.read_text(encoding="utf-8")
-        found = [ref for pattern in PINNED_REF_PATTERNS for ref in pattern.findall(text)]
+        found = [match["pin"] for pattern in PINNED_REF_PATTERNS for match in pattern.finditer(text)]
         if not found:
             problems.append(f"{relative}: no pinned install command for {tag}")
         stale = sorted(set(ref for ref in found if ref != tag))
