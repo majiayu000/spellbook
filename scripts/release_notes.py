@@ -24,9 +24,11 @@ HEADING_PATTERN = re.compile(r"^## \[(?P<name>[^\]]+)\](?: - (?P<date>\S+))?\s*$
 FENCE_PATTERN = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 DATE_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}")
 PINNED_DOCS = ("README.md", "README_CN.md", "docs/installation.md")
+# Keep prerelease/build suffixes for comparison instead of accepting a matching prefix.
+PIN_CANDIDATE = r"(v\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]+)?)"
 PINNED_REF_PATTERNS = (
-    re.compile(r"spellbook/(v\d+\.\d+\.\d+)/install\.sh"),
-    re.compile(r"--version (v\d+\.\d+\.\d+)"),
+    re.compile(rf"spellbook/{PIN_CANDIDATE}/install\.sh"),
+    re.compile(rf"--version {PIN_CANDIDATE}"),
 )
 
 
