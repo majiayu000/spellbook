@@ -180,7 +180,12 @@ def generate_icons(
             images_for_ico.append(image)
     if icon_type in {"favicon", "all"} and images_for_ico:
         ico_path = output_dir / "favicon.ico"
-        images_for_ico[-1].save(ico_path, sizes=[(image.width, image.height) for image in images_for_ico])
+        # Use each size's own render instead of shrinking the 96px icon again.
+        images_for_ico[-1].save(
+            ico_path,
+            sizes=[image.size for image in images_for_ico],
+            append_images=images_for_ico[:-1],
+        )
         written.append(ico_path)
     write_tags(output_dir, icon_type)
     return written
