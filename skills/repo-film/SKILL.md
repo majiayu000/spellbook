@@ -20,11 +20,11 @@ node <本 skill 目录>/scripts/make.mjs \
 - 成片在 `<out>/out/<仓库名>-film.mp4`，1920×1080、30fps，响度约 -14 LUFS。没有地图约 13 秒，有地图约 24 秒。
 - `--out` 默认是 `~/Videos/repo-film/<目录名>-<开始日期>`，里面就是完整工程，可以直接改 `scene.html` 或 `<out>/assets/film.js` 再用 motion-stack 的 `render.mjs` 重渲。
 - `--out` 用空目录或已有的 repo-film 工程。重跑会把改过的 `scene.html` 和 `package.json` 备份到 `template-backup-*`，再刷新模板。已有 `node_modules` 缺 Tone.js 时会停下来提示安装。
-- 依赖：motion-stack skill（装在本 skill 旁边，或在 `~/.claude/skills`、`~/.codex/skills`、`~/.agents/skills` 里，也可以用 `MOTION_KIT` 指向它的 `kit/`；第一次要在 `kit/` 里 `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install`）、python3、ffmpeg。Tone.js 优先复用 motion-stack 示例的 `node_modules`，没有才 `npm install`。
+- 依赖：motion-stack skill（装在本 skill 旁边，或在 `~/.claude/skills`、`~/.codex/skills`、`~/.agents/skills` 里，也可以用 `MOTION_KIT` 指向它的 `kit/`；第一次要在 `kit/` 里 `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install`）、Git 2.37 或更高版本、python3、ffmpeg。Tone.js 优先复用 motion-stack 示例的 `node_modules`，没有才 `npm install`。
 
 ## 流水线
 
-1. `scripts/lanes.py`：只读 git（本地分支、远程分支、标签和 HEAD，所以本地分支也算；stash、notes 不算）。`--branch` 的 first-parent 链是主线（第 0 道），其余提交按 first-parent 串成分支段；每段从分叉点到合并点占一个区间，区间重叠的段分到不同的道（上下交替）。分支名从 `Merge branch 'x' into y` 里读，读不到就不标。超过 `--max`（默认 400）只留最新的。
+1. `scripts/lanes.py`：只读 git（本地分支、远程分支、标签和 HEAD，所以本地分支也算；stash、notes 不算）。`--branch` 的 first-parent 链是主线（第 0 道），其余提交按 first-parent 串成分支段；每段从分叉点到合并点占一个区间，区间重叠的段分到不同的道（上下交替）。分支名从 `Merge branch 'x' into y` 里读，读不到就不标。按提交者时间筛选；即使分支最新提交的时间早于窗口，也会继续检查祖先，因此大仓库的窄窗口查询可能更慢。超过 `--max`（默认 400）只留最新的。
 2. `scripts/capture.mjs`：有地图时，把地图临时排成单栏（阻塞链不再横向滚动，能完整显示），截 2 倍图，并记下各区块位置和阻塞链每条连线的路径。只改截图时的样式，不改地图文件。
 3. `make.mjs` 按数据生成字幕和结尾卡片，写进 `<out>/assets/film.js`，再用 `--config` 覆盖。
 4. 渲染：关键帧拼图 → 纯度检查（正放和倒放必须一致）→ MP4。响度由 motion-stack 渲染器自动调到 -14 LUFS，数值在成片旁的 `.manifest.json` 里。

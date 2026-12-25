@@ -22,7 +22,10 @@ def main():
     if a.max <= 0: ap.error('--max must be a positive integer')
     branch = a.branch or git(a.repo, 'rev-parse', '--abbrev-ref', 'HEAD').strip()
     # branches, remote branches, tags and HEAD; --all would also pull in refs/stash and refs/notes
-    raw = git(a.repo, 'log', '--branches', '--remotes', '--tags', 'HEAD', f'--since={a.since}', f'--until={a.until}', '--topo-order', '--reverse',
+    # Filter by committer time without stopping at an old tip: its parents
+    # can still be in the window after a clock change or history rewrite.
+    since = f'--since-as-filter={a.since}'
+    raw = git(a.repo, 'log', '--branches', '--remotes', '--tags', 'HEAD', since, f'--until={a.until}', '--topo-order', '--reverse',
               '--format=%H%x09%P%x09%ct%x09%s')
     rows = [l.split('\t', 3) for l in raw.splitlines() if l.strip()]
     if not rows:
@@ -32,7 +35,7 @@ def main():
     if len(rows) > a.max:
         newest = nlargest(a.max, ((int(r[2]), i) for i, r in enumerate(rows)))
         rows = [rows[i] for i in sorted(i for _, i in newest)]
-    fp = set(git(a.repo, 'rev-list', '--first-parent', branch, f'--since={a.since}').split())
+    fp = set(git(a.repo, 'rev-list', '--first-parent', branch, since, f'--until={a.until}').split())
     topo = {r[0]: i for i, r in enumerate(rows)}
     cs = [{'h': h, 'p': p.split(), 'ts': int(ts), 's': s, 'main': h in fp} for h, p, ts, s in rows]
     if not any(c['main'] for c in cs):      # window is all side work: treat the longest first-parent chain as main
