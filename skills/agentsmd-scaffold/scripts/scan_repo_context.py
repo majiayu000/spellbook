@@ -401,6 +401,8 @@ def main() -> int:
     args = parser.parse_args()
 
     root = Path(args.root).resolve()
+    if not root.is_dir():
+        parser.error(f"repository root must be a directory: {root}")
     scan = build_scan(root)
     if args.json:
         print(json.dumps(scan, indent=2, sort_keys=True))
