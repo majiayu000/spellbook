@@ -318,6 +318,13 @@ remains a measurement. A group with an unmeasured rate has no pass-rate
 statistics or comparison against another group. Preserve the individual
 observations, including assertion evidence. Do not infer a score from them.
 
+**Duration measurement contract:** `runs[].result.time_seconds` uses a
+non-negative, finite `timing.total_duration_seconds` from `grading.json`,
+including a measured zero. If unavailable, use the same field from the sibling
+`timing.json`; if neither has a measured duration, report `null`. Keep known
+individual times, but leave configuration time statistics, per-eval means and
+comparisons unavailable when an input duration they need is missing.
+
 **Token measurement contract:** `runs[].result.tokens` uses
 `grading.json`'s `timing.total_tokens` first, then the sibling `timing.json`'s
 `total_tokens` when the first value is missing or `null`. Token lookup is
