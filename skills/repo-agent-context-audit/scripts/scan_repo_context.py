@@ -93,6 +93,8 @@ def main() -> int:
     args = parser.parse_args()
 
     root = Path(args.root).resolve()
+    if not root.is_dir():
+        parser.error(f"repository root must be a directory: {root}")
     high_context = []
     supporting_docs = []
     skills = []
