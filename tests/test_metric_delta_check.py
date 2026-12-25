@@ -59,6 +59,18 @@ def test_malformed_row_is_not_reported_as_a_balance_result(tmp_path, bad):
     assert "Traceback" not in result.stderr
 
 
+@pytest.mark.parametrize("is_open", [False, True])
+@pytest.mark.parametrize("cause_fields", [{}, {"cause": ""}, {"cause": " \t"}, {"cause": None},
+                                          {"cause": False}, {"cause": 25}])
+def test_row_requires_cause_even_when_amounts_balance(tmp_path, is_open, cause_fields):
+    bad = {"amount": 0 if is_open else 100, "evidence": "ledger filter", "open": is_open, **cause_fields}
+    result = run(tmp_path, report(row(100 if is_open else 0), bad))
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert "row 1" in result.stderr and "cause" in result.stderr
+    assert "Traceback" not in result.stderr
+
+
 @pytest.mark.parametrize("content", [
     "{", "[]", {"canonical": {"value": 1}, "rows": []}, report(tolerance="wide"),
     report(tolerance=-1), {"canonical": {"value": 1}, "alternate": {"value": 1}},
