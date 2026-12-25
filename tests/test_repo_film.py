@@ -115,6 +115,25 @@ class RepoFilmTests(unittest.TestCase):
                 self.assertFalse((out / "assets").exists())
                 self.assertFalse(list(out.glob("template-backup-*")))
 
+    def test_window_keeps_main_commits_behind_a_backdated_tip(self):
+        self.commit("feat: earlier main")
+        self.commit("feat: later main")
+        self.env.update(GIT_AUTHOR_DATE="2025-02-01T10:00:00",
+                        GIT_COMMITTER_DATE="2025-02-01T10:00:00")
+        self.git("commit", "-q", "--allow-empty", "-m", "outside the window")
+        # Another branch keeps the result nonempty even if main is pruned.
+        self.git("checkout", "-q", "--orphan", "side")
+        self.commit("feat: side one")
+        self.commit("feat: side two")
+        self.commit("feat: side three")
+
+        night = self.lanes()
+        rows = night["commits"]
+        self.assertEqual([c["label"] for c in rows],
+                         ["earlier main", "later main", "side one", "side two", "side three"])
+        self.assertEqual([c["lane"] for c in rows], [0, 0, 1, 1, 1])
+        self.assertEqual([c["p"] for c in rows], [[], [0], [], [2], [3]])
+
     def test_max_keeps_newest_commits_across_interleaved_branches(self):
         self.commit("feat: base")
         self.git("checkout", "-q", "-b", "side")
