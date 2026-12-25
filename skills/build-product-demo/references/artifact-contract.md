@@ -125,7 +125,10 @@ Required top-level fields:
   why the medium makes the ratio inapplicable;
 - `native_surface_exception`: omit it normally; use a non-empty string only for
   the documented lower-target exception;
-- `delivery.width`, `delivery.height`: positive integers;
+- `delivery.width`, `delivery.height`: positive pixel dimensions after applying the
+  video's display rotation. The probe preserves encoded `video.width`/`height`
+  and checks `video.display_width`/`display_height`. For non-right-angle rotations,
+  the player may crop or expand the frame, so the probe cannot verify a target size;
 - `delivery.fps`: positive number;
 - `delivery.container`, `delivery.video_codec`, `delivery.audio_codec`: non-empty
   strings matching the target channel's delivery requirements;

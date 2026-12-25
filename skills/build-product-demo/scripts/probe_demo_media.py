@@ -41,6 +41,26 @@ def frame_rate(value: object) -> float | None:
         return None
 
 
+def oriented_size(stream: dict) -> tuple[int | None, int | None] | None:
+    """Pixel dimensions after the stream's reported rotation, before any resizing."""
+    rotation = next(
+        (side.get("rotation") for side in stream.get("side_data_list", [])
+         if side.get("side_data_type") == "Display Matrix"),
+        stream.get("tags", {}).get("rotate", 0),
+    )
+    try:
+        angle = float(rotation) % 180
+    except (TypeError, ValueError, OverflowError):
+        return None
+    width, height = stream.get("width"), stream.get("height")
+    if angle == 0:
+        return width, height
+    if angle == 90:
+        return height, width
+    # A player may crop or expand a frame rotated by an arbitrary angle.
+    return None
+
+
 def outside_tolerance(actual: float, expected: float, tolerance: float) -> bool:
     # Compare the reported decimals exactly. In binary, 30.1 - 30 is
     # slightly greater than 0.1; adding an epsilon would admit real overruns.
@@ -83,7 +103,8 @@ def main() -> int:
         "error",
         "-show_entries",
         "format=duration,format_name:stream=index,codec_type,codec_name,width,height,"
-        "avg_frame_rate,sample_rate,channels:stream_disposition=attached_pic",
+        "avg_frame_rate,sample_rate,channels:stream_disposition=attached_pic:"
+        "stream_side_data=side_data_type,rotation:stream_tags=rotate",
         "-of",
         "json",
         *media_argv(args.media),
@@ -127,11 +148,16 @@ def main() -> int:
         errors.append(f"container is {format_name}, expected {args.expect_container}")
 
     fps = frame_rate(video_stream.get("avg_frame_rate")) if video_stream else None
+    size = oriented_size(video_stream) if video_stream else None
     if video_stream:
-        if args.expect_width is not None and video_stream.get("width") != args.expect_width:
-            errors.append(f"width is {video_stream.get('width')}, expected {args.expect_width}")
-        if args.expect_height is not None and video_stream.get("height") != args.expect_height:
-            errors.append(f"height is {video_stream.get('height')}, expected {args.expect_height}")
+        if size is None:
+            if args.expect_width is not None or args.expect_height is not None:
+                errors.append("cannot verify display dimensions for an unknown or non-right-angle rotation")
+        else:
+            if args.expect_width is not None and size[0] != args.expect_width:
+                errors.append(f"display width is {size[0]}, expected {args.expect_width}")
+            if args.expect_height is not None and size[1] != args.expect_height:
+                errors.append(f"display height is {size[1]}, expected {args.expect_height}")
         if args.expect_video_codec and video_stream.get("codec_name") != args.expect_video_codec:
             errors.append(f"video codec is {video_stream.get('codec_name')}, expected {args.expect_video_codec}")
         if args.expect_fps is not None:
@@ -169,6 +195,8 @@ def main() -> int:
             "codec": video_stream.get("codec_name"),
             "width": video_stream.get("width"),
             "height": video_stream.get("height"),
+            "display_width": size[0] if size is not None else None,
+            "display_height": size[1] if size is not None else None,
             "fps": fps,
         },
         "audio": None if audio_stream is None else {
