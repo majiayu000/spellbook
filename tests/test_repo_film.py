@@ -134,6 +134,36 @@ class RepoFilmTests(unittest.TestCase):
         self.assertEqual([c["lane"] for c in rows], [0, 0, 1, 1, 1])
         self.assertEqual([c["p"] for c in rows], [[], [0], [], [2], [3]])
 
+    def test_backdated_sibling_branches_get_distinct_overlapping_lanes(self):
+        self.commit("feat: base")
+        for branch, minute in (("first", "21"), ("second", "22")):
+            self.git("checkout", "-q", "-b", branch, "main")
+            date = f"2026-11-10T19:{minute}:00"
+            self.env.update(GIT_AUTHOR_DATE=date, GIT_COMMITTER_DATE=date)
+            self.git("commit", "-q", "--allow-empty", "-m", f"feat: {branch}")
+
+        night = self.lanes()
+        first, second, base = night["commits"]
+        self.assertEqual([c["label"] for c in (first, second, base)], ["first", "second", "base"])
+        spans = {s["lane"]: s["span"] for s in night["segments"]}
+        self.assertNotEqual(first["lane"], second["lane"])
+        self.assertEqual(spans[first["lane"]], [first["x"], base["x"]])
+        self.assertEqual(spans[second["lane"]], [second["x"], base["x"]])
+
+    def test_segment_includes_merge_that_precedes_its_parents_on_the_time_axis(self):
+        self.commit("feat: base")
+        self.git("checkout", "-q", "-b", "side")
+        self.commit("feat: side")
+        self.git("checkout", "-q", "main")
+        self.env.update(GIT_AUTHOR_DATE="2026-11-10T19:30:00",
+                        GIT_COMMITTER_DATE="2026-11-10T19:30:00")
+        self.git("merge", "-q", "--no-ff", "side", "-m", "Merge branch 'side'")
+
+        night = self.lanes()
+        merge, base, side = night["commits"]
+        self.assertEqual(merge["p"], [base["x"], side["x"]])
+        self.assertEqual(night["segments"][0]["span"], [merge["x"], side["x"]])
+
     def test_max_keeps_newest_commits_across_interleaved_branches(self):
         self.commit("feat: base")
         self.git("checkout", "-q", "-b", "side")
