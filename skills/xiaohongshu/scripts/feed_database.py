@@ -39,6 +39,12 @@ def add(feed_json: str):
             print(json.dumps({"success": False, "error": f"缺少必填字段: {key}"}))
             sys.exit(1)
 
+    # get/delete receive the exact ID as a CLI argument; never coerce it.
+    feed_id = feed["feed_id"]
+    if not isinstance(feed_id, str) or not feed_id.strip() or "\0" in feed_id:
+        print(json.dumps({"success": False, "error": "feed_id 必须是非空白字符串，且不能包含空字符"}))
+        sys.exit(1)
+
     for key in ("likes", "favorites", "comments"):
         if key in feed and (type(feed[key]) is not int or feed[key] < 0):
             print(json.dumps({"success": False, "error": f"{key} 必须是非负整数"}))
