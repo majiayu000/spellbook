@@ -51,6 +51,28 @@ def test_valid_features_keep_scores_order_and_selection(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("output", ["json", "text", "csv"])
+@pytest.mark.parametrize("reach", ["-1000", "-5%"])
+def test_negative_reach_fails_before_publishing_rankings(tmp_path, reach, output):
+    rows = [VALID_ROW, {**VALID_ROW, "name": "Invalid audience", "reach": reach}]
+    result = run_cli(tmp_path, rows, output, capacity="2")
+
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert "reach must be non-negative for Invalid audience" in result.stderr
+
+
+def test_zero_and_positive_fractional_reach_remain_valid(tmp_path):
+    rows = [{**VALID_ROW, "name": value, "reach": value} for value in ("0", "0.25", "25%")]
+    result = run_cli(tmp_path, rows)
+
+    assert result.returncode == 0, result.stderr
+    features = json.loads(result.stdout)["features"]
+    assert [(row["name"], row["reach"]) for row in features] == [
+        ("0.25", 0.25), ("25%", 0.25), ("0", 0.0)
+    ]
+
+
+@pytest.mark.parametrize("output", ["json", "text", "csv"])
 @pytest.mark.parametrize("field", ["reach", "impact", "effort"])
 @pytest.mark.parametrize("value", ["NaN", "inf", "-inf", "NaN%", "inf%", "-inf%", "1e309"])
 def test_nonfinite_inputs_fail_without_partial_output(tmp_path: Path, output: str, field: str, value: str) -> None:
