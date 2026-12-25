@@ -55,6 +55,12 @@ def side(data: dict, name: str) -> Decimal:
     return number(entry["value"], f"{name}.value")
 
 
+def display_amount(value: Decimal) -> str:
+    """Keep the usual cents display only when it preserves the measured value."""
+    cents = f"{value:.2f}"
+    return cents if Decimal(cents) == value else str(value)
+
+
 def check(data: dict, tolerance: Decimal) -> int:
     gap = side(data, "alternate") - side(data, "canonical")
     if "tolerance" in data:
@@ -89,11 +95,11 @@ def check(data: dict, tolerance: Decimal) -> int:
         explained += amount
 
     residual = gap - explained
-    print(f"gap        = {gap:.2f}")
-    print(f"explained  = {explained:.2f}")
-    print(f"residual   = {residual:.2f} (tolerance {tolerance})")
+    print(f"gap        = {display_amount(gap)}")
+    print(f"explained  = {display_amount(explained)}")
+    print(f"residual   = {display_amount(residual)} (tolerance {tolerance})")
     for idx, cause, amount in open_rows:
-        print(f"OPEN row {idx}: {cause} {amount:.2f} (excluded from sum)")
+        print(f"OPEN row {idx}: {cause} {display_amount(amount)} (excluded from sum)")
 
     if abs(residual) <= tolerance:
         print("BALANCED")
