@@ -42,6 +42,31 @@ class BenchmarkTokenTests(unittest.TestCase):
             (run / "timing.json").write_text(json.dumps(timing), encoding="utf-8")
         return run
 
+    def test_cli_ignores_backup_run_directories(self):
+        self.write_run(timing={"total_tokens": 10})
+        self.write_run(number="1-copy", timing={"total_tokens": 500})
+        self.write_run(number=10, timing={"total_tokens": 20})
+        self.write_run(config="archive", number="7-old", timing={"total_tokens": 900})
+        subprocess.run([sys.executable, str(SCRIPT), str(self.root)], check=True,
+                       capture_output=True, text=True)
+        report = json.loads((self.root / "benchmark.json").read_text(encoding="utf-8"))
+        self.assertEqual([(r["configuration"], r["run_number"]) for r in report["runs"]],
+                         [("with_skill", 1), ("with_skill", 10)])
+        self.assertEqual(report["metadata"]["runs_per_configuration"], 2)
+        self.assertEqual(report["run_summary"]["with_skill"]["tokens"]["mean"], 15)
+        self.assertNotIn("archive", report["run_summary"])
+
+    def test_cli_ignores_run_files_and_non_numeric_directories_in_legacy_layout(self):
+        run = self.write_run(legacy=True)
+        (run.parent / "run-notes.txt").write_text("fixture", encoding="utf-8")
+        (run.parent / "run-2").write_text("not a directory", encoding="utf-8")
+        (run.parent / "run-pending").mkdir()
+        result = subprocess.run([sys.executable, str(SCRIPT), str(self.root)], check=True,
+                                capture_output=True, text=True)
+        report = json.loads((self.root / "benchmark.json").read_text(encoding="utf-8"))
+        self.assertEqual([r["run_number"] for r in report["runs"]], [1])
+        self.assertNotIn("grading.json not found", result.stdout)
+
     def benchmark(self):
         return aggregate.generate_benchmark(self.root, "synthetic-fixture")
 
