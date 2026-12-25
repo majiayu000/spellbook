@@ -63,11 +63,11 @@ def main():
         seg[c['h']] = sid; segs[sid]['commits'].append(c['h']); segs[sid]['last'] = c['h']
     for sg in segs:
         xs = [X[h] for h in sg['commits']]
-        start = X[sg['fork']] if sg['fork'] in X else min(xs) - 1
-        end = max(xs)
-        for c in cs:
-            if sg['last'] in c['p'][1:]: end = max(end, X[c['h']])
-        sg['span'] = (start, end)
+        # X follows committer time: the fork or merge can appear on either
+        # side of the branch's own commits after a rebase or clock change.
+        xs.append(X[sg['fork']] if sg['fork'] in X else min(xs) - 1)
+        xs.extend(X[c['h']] for c in cs if sg['last'] in c['p'][1:])
+        sg['span'] = (min(xs), max(xs))
     occupied = {}
     for i in sorted(range(len(segs)), key=lambda i: segs[i]['span'][0]):
         s0, s1 = segs[i]['span']
