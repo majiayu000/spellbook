@@ -46,10 +46,12 @@ def fit_logo(path: Path, max_size: tuple[int, int]) -> Image.Image:
     return image
 
 
-def paste_center(canvas: Image.Image, image: Image.Image, y_offset: int = 0) -> None:
+def paste_center(canvas: Image.Image, image: Image.Image, y_offset: int = 0) -> int:
+    """Composite the image and return its bottom edge in canvas coordinates."""
     x = (canvas.width - image.width) // 2
     y = (canvas.height - image.height) // 2 + y_offset
     canvas.alpha_composite(image, (x, y))
+    return y + image.height
 
 
 def text_width(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont) -> int:
@@ -97,10 +99,12 @@ def wrap_to_width(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFon
     return lines
 
 
-def draw_wrapped_text(canvas: Image.Image, text: str, color: tuple[int, int, int]) -> None:
+def draw_wrapped_text(
+    canvas: Image.Image, text: str, color: tuple[int, int, int], *, min_y: int = 0
+) -> None:
     draw = ImageDraw.Draw(canvas)
     max_width = round(canvas.width * 0.82)
-    max_height = round(canvas.height * 0.66)
+    max_height = min(round(canvas.height * 0.66), canvas.height - min_y - round(canvas.height * 0.05))
     max_lines = 5
     start_size = 76 if canvas.width > canvas.height else 88
     min_size = 36 if canvas.width > canvas.height else 44
@@ -109,20 +113,19 @@ def draw_wrapped_text(canvas: Image.Image, text: str, color: tuple[int, int, int
         font = load_og_font(size, bold=True)
         lines = wrap_to_width(draw, text, font, max_width)
         gap = max(12, round(size * 0.28))
-        heights = [draw.textbbox((0, 0), line, font=font)[3] for line in lines]
-        total_height = sum(heights) + (len(lines) - 1) * gap
+        boxes = [draw.textbbox((0, 0), line, font=font) for line in lines]
+        total_height = sum(bottom - top for _, top, _, bottom in boxes) + (len(lines) - 1) * gap
         if lines and len(lines) <= max_lines and total_height <= max_height:
-            chosen = (font, lines, heights, gap, total_height)
+            chosen = (font, lines, boxes, gap, total_height)
             break
     if chosen is None:
         raise ValueError("text is too long to fit social images without truncation")
-    font, lines, line_heights, gap, total_height = chosen
-    y = (canvas.height - total_height) // 2
-    for line, line_height in zip(lines, line_heights):
-        bbox = draw.textbbox((0, 0), line, font=font)
-        x = (canvas.width - (bbox[2] - bbox[0])) // 2
-        draw.text((x, y), line, font=font, fill=color)
-        y += line_height + gap
+    font, lines, boxes, gap, total_height = chosen
+    y = max(min_y, (canvas.height - total_height) // 2)
+    for line, (left, top, right, bottom) in zip(lines, boxes):
+        x = (canvas.width - (right - left)) // 2
+        draw.text((x - left, y - top), line, font=font, fill=color)
+        y += bottom - top + gap
 
 
 def make_image(
@@ -138,11 +141,13 @@ def make_image(
     if source_image and not text:
         paste_center(canvas, fit_logo(source_image, (round(size[0] * 0.62), round(size[1] * 0.62))))
         return canvas
+    text_top = 0
     if logo:
         logo_image = fit_logo(logo, (round(size[0] * 0.18), round(size[1] * 0.18)))
-        paste_center(canvas, logo_image, y_offset=round(-size[1] * 0.24))
+        logo_bottom = paste_center(canvas, logo_image, y_offset=round(-size[1] * 0.24))
+        text_top = logo_bottom + round(size[1] * 0.025)
     if text:
-        draw_wrapped_text(canvas, text, text_color)
+        draw_wrapped_text(canvas, text, text_color, min_y=text_top)
     return canvas
 
 
