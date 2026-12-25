@@ -78,8 +78,10 @@ async function preferences(p, check) {
   await p.getByRole('checkbox', { name: /daily digest/i }).uncheck();
   check('hide', !await visible(p, '#time'));
   check('label', (await p.innerText('#save')).trim() === 'Save');
+  const showsSaved = async () => await visible(p, '#status') && (await p.innerText('#status')).trim() === 'Saved';
+  const wasSaved = await showsSaved();
   await p.click('#save');
-  check('save', (await p.innerText('#status')).trim() === 'Saved');
+  check('save', !wasSaved && await showsSaved());
 }
 
 async function install(p, check) {
@@ -235,4 +237,4 @@ async function main(root) {
 if (require.main === module) {
   main(process.argv[2]).catch(e => { console.error(e); process.exitCode = 1; });
 }
-module.exports = { finder, mobile };
+module.exports = { finder, mobile, preferences };
