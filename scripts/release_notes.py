@@ -21,6 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TAG_PATTERN = re.compile(r"v(\d+\.\d+\.\d+)")
 HEADING_PATTERN = re.compile(r"^## \[(?P<name>[^\]]+)\](?: - (?P<date>\S+))?\s*$")
+FENCE_PATTERN = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 DATE_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}")
 PINNED_DOCS = ("README.md", "README_CN.md", "docs/installation.md")
 PINNED_REF_PATTERNS = (
@@ -43,7 +44,20 @@ def version_from_tag(tag: str) -> str:
 def changelog_section(changelog: str, version: str) -> str:
     lines = changelog.splitlines()
     start = None
+    fence = None
     for index, line in enumerate(lines):
+        delimiter = FENCE_PATTERN.match(line)
+        if delimiter:
+            marker, rest = delimiter.groups()
+            if fence is None:
+                # Backtick fences cannot have backticks in their info string.
+                if marker[0] == "~" or "`" not in rest:
+                    fence = marker
+            elif marker.startswith(fence) and not rest.strip(" \t"):
+                fence = None
+            continue
+        if fence is not None:
+            continue
         heading = HEADING_PATTERN.match(line)
         if heading is None:
             continue

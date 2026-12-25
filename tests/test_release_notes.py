@@ -69,6 +69,32 @@ class ReleaseNotesTests(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertEqual(out, "First release.\n")
 
+    def test_example_heading_cannot_stand_in_for_a_release(self):
+        for marker in ("```", "~~~"):
+            with self.subTest(marker=marker):
+                text = (
+                    "## [Unreleased]\n\nExample of a release section:\n\n"
+                    f"{marker}markdown\n## [0.2.0] - 2026-12-07\nExample only.\n{marker}\n"
+                )
+                root = self.make_repo(changelog=text)
+                code, out, err = self.run_main("v0.2.0", "--check-docs", "--root", str(root))
+                self.assertEqual(code, 1)
+                self.assertEqual(out, "")
+                self.assertIn("no ## [0.2.0] section", err)
+
+    def test_literal_headings_and_following_notes_survive_until_real_section(self):
+        body = (
+            "Example changelog:\n\n  ````markdown\n"
+            "```\n~~~~\n```` with text\n## [0.1.0] - 2026-09-27\n"
+            "Example only.\n  `````\t\n\nActual migration notes.\n"
+        )
+        root = self.make_repo(changelog=(
+            "## [0.2.0] - 2026-12-07\n" + body + "\n## [0.1.0] - 2026-09-27\nOlder.\n"
+        ))
+        code, out, err = self.run_main("v0.2.0", "--check-docs", "--root", str(root))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out, body)
+
     def test_missing_section_fails(self):
         root = self.make_repo()
 
