@@ -128,6 +128,8 @@ def read_features(path: Path) -> list[dict[str, object]]:
         if not name:
             raise ValueError(f"input CSV record {record} must have a feature name")
         reach = parse_number(row["reach"], {}, "reach")
+        if reach < 0:
+            raise ValueError(f"reach must be non-negative for {name}")
         impact = parse_number(row["impact"], IMPACT, "impact")
         confidence = parse_confidence(row["confidence"])
         effort = parse_number(row["effort"], EFFORT, "effort")
