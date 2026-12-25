@@ -129,6 +129,44 @@ class BenchmarkTokenTests(unittest.TestCase):
         self.assertIn('benchmark-delta-negative">0% (0/1)', zero)
         self.assertIn('<td>Avg</td><td class="">50%</td>', zero)
 
+    def test_cli_requires_measured_durations_before_comparing_configurations(self):
+        self.write_run(grading_timing={"total_duration_seconds": 8})
+        self.write_run(number=2)
+        self.write_run(config="without_skill", grading_timing={"total_duration_seconds": 6})
+        subprocess.run([sys.executable, str(SCRIPT), str(self.root)], check=True,
+                       capture_output=True, text=True)
+        report = json.loads((self.root / "benchmark.json").read_text())
+        times = [run["result"]["time_seconds"] for run in report["runs"]]
+        self.assertEqual(times, [8, None, 6])
+        summary = report["run_summary"]
+        self.assertEqual(summary["with_skill"]["time_seconds"],
+                         dict.fromkeys(("mean", "stddev", "min", "max")))
+        self.assertIsNone(summary["delta"]["time_seconds"])
+        self.assertIn("| Time | N/A | 6.0s ± 0.0s | N/A |", (self.root / "benchmark.md").read_text())
+
+    def test_zero_duration_is_not_replaced_when_loading_sibling_tokens(self):
+        self.write_run(legacy=True, grading_timing={"total_duration_seconds": 0},
+                       timing={"total_duration_seconds": 99, "total_tokens": 8})
+        result = self.benchmark()["runs"][0]["result"]
+        self.assertEqual((result["time_seconds"], result["tokens"]), (0, 8))
+
+    def test_unusable_durations_fall_back_independently(self):
+        for number, bad in enumerate((False, -1, "2", float("nan"), None), 1):
+            self.write_run(number=number, grading_timing={"total_duration_seconds": bad},
+                           timing={"total_duration_seconds": 2.5})
+        self.write_run(number=6, timing={"total_duration_seconds": "unavailable"})
+        times = [run["result"]["time_seconds"] for run in self.benchmark()["runs"]]
+        self.assertEqual(times, [2.5] * 5 + [None])
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is needed to exercise the viewer")
+    def test_per_eval_duration_average_requires_every_run(self):
+        runs = [{"eval_id": 1, "configuration": "with_skill", "run_number": i,
+                 "result": {"time_seconds": value}} for i, value in enumerate((0, None), 1)]
+        html = self.render_viewer({"runs": runs})
+        self.assertIn("— (—/—)</td><td>0.0</td>", html)
+        self.assertIn("— (—/—)</td><td>—</td>", html)
+        self.assertIn('<td>Avg</td><td class="">—</td><td>—</td>', html)
+
     def test_sibling_tokens_are_read_with_nonzero_grading_duration(self):
         self.write_run(grading_timing={"total_duration_seconds": 12},
                        timing={"total_tokens": 123, "total_duration_seconds": 99})

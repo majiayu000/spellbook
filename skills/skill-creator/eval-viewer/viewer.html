@@ -1274,7 +1274,8 @@
         const rateLabel = value => isRate(value) ? (value * 100).toFixed(0) + "%" : "—";
         const rateClass = value => !isRate(value) ? "" : value >= 0.8 ? "benchmark-delta-positive" : value < 0.5 ? "benchmark-delta-negative" : "";
         const countLabel = value => Number.isSafeInteger(value) && value >= 0 ? value : "—";
-        const hasTime = runs.some(r => r.result && r.result.time_seconds != null);
+        const isTime = value => Number.isFinite(value) && value >= 0;
+        const hasTime = runs.some(r => isTime(r.result?.time_seconds));
         // errors_encountered includes recoverable errors, not just crashes.
         function errorCount(run) {
           const count = run.result?.errors;
@@ -1331,7 +1332,7 @@
               html += "<td>" + escapeHtml(configLabel) + "</td>";
               html += "<td>" + run.run_number + "</td>";
               html += '<td class="' + prClass + '">' + rateLabel(r.pass_rate) + " (" + countLabel(r.passed) + "/" + countLabel(r.total) + ")</td>";
-              if (hasTime) html += "<td>" + (r.time_seconds != null ? r.time_seconds.toFixed(1) : "—") + "</td>";
+              if (hasTime) html += "<td>" + (isTime(r.time_seconds) ? r.time_seconds.toFixed(1) : "—") + "</td>";
               if (hasTokens) html += "<td>" + (tokenCount(run) ?? "—") + "</td>";
               if (hasErrors) html += "<td>" + (errorCount(run) ?? "—") + "</td>";
               html += "</tr>";
@@ -1346,8 +1347,8 @@
             html += "<td>Avg</td>";
             html += '<td class="' + avgPrClass + '">' + rateLabel(avgRate) + "</td>";
             if (hasTime) {
-              const times = configRuns.map(r => (r.result || {}).time_seconds).filter(t => t != null);
-              html += "<td>" + (times.length ? (times.reduce((a, b) => a + b, 0) / times.length).toFixed(1) : "—") + "</td>";
+              const times = configRuns.map(r => r.result?.time_seconds);
+              html += "<td>" + (times.every(isTime) ? (times.reduce((a, b) => a + b, 0) / times.length).toFixed(1) : "—") + "</td>";
             }
             if (hasTokens) {
               const counts = configRuns.map(tokenCount);
