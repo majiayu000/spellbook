@@ -192,6 +192,47 @@ async function failures(initial, filtered, restored) {
     subprocess.run(["node", "-e", script], cwd=run.ROOT, check=True)
 
 
+@pytest.mark.skipif(not shutil.which("node"), reason="requires Node, not Playwright")
+def test_preferences_save_requires_new_visible_feedback():
+    script = r"""
+const assert = require('node:assert/strict');
+const { preferences } = require('./evals/outcomes/browser.cjs');
+
+async function failures(before, after) {
+  let status = before;
+  let digest = false;
+  const page = {
+    title: () => 'Alerts',
+    innerText: id => id === 'h1' ? 'Alerts' : id === '#save' ? 'Save' : status.text,
+    isChecked: id => id === '#mentions' || digest,
+    evaluate: () => true,
+    locator: id => ({
+      isVisible: () => id === '#time' ? digest : status.visible,
+      evaluate: () => true,
+    }),
+    getByRole: () => ({check() { digest = true; }, uncheck() { digest = false; }}),
+    inputValue: () => '09:00',
+    click(id) { assert.equal(id, '#save'); status = after; },
+  };
+  const failed = [];
+  await preferences(page, (name, ok) => { if (!ok) failed.push(name); });
+  return failed;
+}
+
+(async () => {
+  const empty = {visible: true, text: ''};
+  const saved = {visible: true, text: 'Saved'};
+  const hidden = {visible: false, text: 'Saved'};
+  assert.deepEqual(await failures(empty, saved), []);
+  assert.deepEqual(await failures(saved, saved), ['save'], 'stale feedback');
+  assert.deepEqual(await failures(empty, hidden), ['save'], 'hidden feedback');
+  assert.deepEqual(await failures(hidden, saved), [], 'revealed feedback');
+  assert.deepEqual(await failures(empty, empty), ['save'], 'no feedback');
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+    subprocess.run(["node", "-e", script], cwd=run.ROOT, check=True)
+
+
 @pytest.mark.skipif(shutil.which("node") is None, reason="requires Node.js")
 def test_mobile_requires_complete_positive_counts_across_sort_states():
     script = r"""
