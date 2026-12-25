@@ -37,6 +37,7 @@ The script supports two directory layouts:
 import argparse
 import json
 import math
+import re
 import sys
 from collections import Counter
 from datetime import datetime, timezone
@@ -108,14 +109,16 @@ def load_run_results(benchmark_dir: Path) -> dict:
             if not config_dir.is_dir():
                 continue
             # Skip non-config directories (inputs, outputs, etc.)
-            if not list(config_dir.glob("run-*")):
+            run_dirs = sorted(path for path in config_dir.glob("run-*")
+                              if path.is_dir() and re.fullmatch(r"run-\d+", path.name))
+            if not run_dirs:
                 continue
             config = config_dir.name
             if config not in results:
                 results[config] = []
 
-            for run_dir in sorted(config_dir.glob("run-*")):
-                run_number = int(run_dir.name.split("-")[1])
+            for run_dir in run_dirs:
+                run_number = int(run_dir.name.removeprefix("run-"))
                 grading_file = run_dir / "grading.json"
 
                 if not grading_file.exists():
