@@ -48,6 +48,27 @@ class FeedDatabaseCountsTests(unittest.TestCase):
         self.assertEqual(analyzed.returncode, 0, analyzed.stderr)
         self.assertEqual(json.loads(analyzed.stdout)["engagement"]["avg_fav_like_ratio"], 0.5)
 
+    def test_invalid_feed_ids_are_rejected_without_changes(self):
+        self.assertEqual(self.add(feed_id="001").returncode, 0)
+        before = self.db.read_bytes()
+        for value in (1, True, None, [], {}, "", " \t", "a\0b"):
+            with self.subTest(value=value):
+                result = self.add(feed_id=value)
+                self.assertEqual(result.returncode, 1)
+                error = json.loads(result.stdout)
+                self.assertFalse(error["success"])
+                self.assertIn("feed_id", error["error"])
+                self.assertEqual(self.db.read_bytes(), before)
+
+    def test_numeric_looking_feed_ids_round_trip_as_distinct_strings(self):
+        self.assertEqual(self.add(feed_id="001", title="first").returncode, 0)
+        self.assertEqual(self.add(feed_id="1", title="second").returncode, 0)
+        update = self.add(feed_id="001", title="updated")
+        self.assertEqual(json.loads(update.stdout)["action"], "updated")
+        self.assertEqual(json.loads(self.cli("get", "001").stdout)["title"], "updated")
+        self.assertEqual(json.loads(self.cli("delete", "001").stdout)["deleted"], 1)
+        self.assertEqual(json.loads(self.cli("get", "1").stdout)["title"], "second")
+
     def test_counts_remain_optional(self):
         result = self.add()
         self.assertEqual(result.returncode, 0, result.stderr)
