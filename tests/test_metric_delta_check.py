@@ -86,3 +86,29 @@ def test_missing_file_and_bad_option_exit_two(tmp_path):
                              capture_output=True, text=True)
     assert missing.returncode == 2
     assert run(tmp_path, report(row(100)), "--tolerance").returncode == 2
+
+
+def test_subcent_amounts_remain_visible_in_report(tmp_path):
+    data = {"canonical": {"value": 10}, "alternate": {"value": 10.004}, "tolerance": 0.001,
+            "rows": [row(0.001), row(-0.0004, cause="pending", open=True)]}
+    result = run(tmp_path, data)
+    assert result.returncode == 1, result.stderr
+    assert result.stdout.splitlines() == [
+        "gap        = 0.004",
+        "explained  = 0.001",
+        "residual   = 0.003 (tolerance 0.001)",
+        "OPEN row 1: pending -0.0004 (excluded from sum)",
+        "UNBALANCED: report the residual as an open item",
+    ]
+
+
+def test_display_preserves_default_tolerance_boundary_and_cents_style(tmp_path):
+    above = run(tmp_path, report(row("99.986")))
+    assert above.returncode == 1
+    assert "residual   = 0.014 (tolerance 0.01)" in above.stdout
+
+    at = run(tmp_path, report(row("99.9900")))
+    assert at.returncode == 0
+    assert "gap        = 100.00" in at.stdout
+    assert "explained  = 99.99" in at.stdout
+    assert "residual   = 0.01 (tolerance 0.01)" in at.stdout
