@@ -1,0 +1,60 @@
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+
+SCRIPT = Path(__file__).resolve().parents[1] / "skills/xiaohongshu/scripts/feed_database.py"
+
+
+class FeedDatabaseCountsTests(unittest.TestCase):
+    def setUp(self):
+        self.workspace = tempfile.TemporaryDirectory()
+        self.addCleanup(self.workspace.cleanup)
+        self.db = Path(self.workspace.name) / "database/feeds.json"
+
+    def cli(self, *args):
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), *args], cwd=self.workspace.name,
+            text=True, capture_output=True, check=False,
+        )
+
+    def add(self, **fields):
+        return self.cli("add", json.dumps({"feed_id": "fixture", "title": "sample", **fields}))
+
+    def test_invalid_insert_does_not_create_database(self):
+        for field, value in (("likes", "42"), ("favorites", None), ("comments", True),
+                             ("likes", 1.5), ("favorites", -1)):
+            with self.subTest(field=field, value=value):
+                result = self.add(**{field: value})
+                self.assertNotEqual(result.returncode, 0)
+                error = json.loads(result.stdout)
+                self.assertFalse(error["success"])
+                self.assertIn(field, error["error"])
+                self.assertFalse(self.db.exists())
+
+    def test_rejected_update_preserves_entry_and_analysis(self):
+        self.assertEqual(self.add(likes=4, favorites=2, comments=0).returncode, 0)
+        before = self.db.read_bytes()
+        result = self.add(likes="unknown")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.db.read_bytes(), before)
+        listed = self.cli("list", "--min-likes", "4")
+        self.assertEqual(listed.returncode, 0, listed.stderr)
+        self.assertEqual(json.loads(listed.stdout)["feeds"][0]["likes"], 4)
+        analyzed = self.cli("analyze")
+        self.assertEqual(analyzed.returncode, 0, analyzed.stderr)
+        self.assertEqual(json.loads(analyzed.stdout)["engagement"]["avg_fav_like_ratio"], 0.5)
+
+    def test_counts_remain_optional(self):
+        result = self.add()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        listed = self.cli("list")
+        self.assertEqual(listed.returncode, 0, listed.stderr)
+        self.assertEqual(json.loads(listed.stdout)["feeds"][0]["likes"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -39,6 +39,11 @@ def add(feed_json: str):
             print(json.dumps({"success": False, "error": f"缺少必填字段: {key}"}))
             sys.exit(1)
 
+    for key in ("likes", "favorites", "comments"):
+        if key in feed and (type(feed[key]) is not int or feed[key] < 0):
+            print(json.dumps({"success": False, "error": f"{key} 必须是非负整数"}))
+            sys.exit(1)
+
     db = _load_db()
 
     # 去重：同 feed_id 则更新
