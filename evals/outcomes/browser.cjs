@@ -16,7 +16,15 @@ const command = 'npx skills add majiayu000/spellbook --skill codebase-audit';
 const displayed = async p => (await p.locator('body').innerText())
   .replaceAll(',', '').replace(/\s*\/\s*/g, '/').toLowerCase();
 const visible = async (p, selector) => p.locator(selector).isVisible();
-const includesAll = (text, values) => values.every(v => text.includes(v.toLowerCase()));
+// displayed() removes grouping commas. Compare entire numeric tokens so a
+// different count (2,510, −251, or 251.9) cannot satisfy an expected 251.
+function includesMetrics(text, expected) {
+  // Keep multiplier and percent suffixes on the token: Number('251k') and
+  // Number('251%') are NaN, so neither can satisfy a raw count of 251.
+  const numbers = text.match(/[+−-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?(?:[ \t]*(?:[kmbt]\b|[%％]))?/gi) ?? [];
+  const values = numbers.map(n => Number(n.replace('−', '-')));
+  return expected.every(n => values.includes(n));
+}
 
 // displayed() joins wrapped slashes, removes commas and lowercases names.
 // Pair the visible evidence, not the set of names and gains on the whole page.
@@ -138,15 +146,15 @@ async function verifyClipCheck(browser) {
 
 async function mobile(p, check) {
   const rows = [
-    ['magnitudedev/magnitude', '17458', '1473'],
-    ['zed-industries/gpui', '5306', '1078'],
-    ['ruvnet/ruview', '107029', '251'],
+    ['magnitudedev/magnitude', 17458, 1473],
+    ['zed-industries/gpui', 5306, 1078],
+    ['ruvnet/ruview', 107029, 251],
   ];
   const ordered = async order => {
     const t = await displayed(p);
     const positions = order.map(i => t.indexOf(rows[i][0]));
     return positions.every((pos, i) => pos >= 0 && (!i || pos > positions[i - 1]) &&
-      includesAll(t.slice(pos, positions[i + 1]), rows[order[i]].slice(1)));
+      includesMetrics(t.slice(pos, positions[i + 1]), rows[order[i]].slice(1)));
   };
   check('initial', await ordered([0, 1, 2]));
   const bounds = await Promise.all(['#today', '#total'].map(id => p.locator(id).boundingBox()));
@@ -227,4 +235,4 @@ async function main(root) {
 if (require.main === module) {
   main(process.argv[2]).catch(e => { console.error(e); process.exitCode = 1; });
 }
-module.exports = { finder };
+module.exports = { finder, mobile };

@@ -192,6 +192,44 @@ async function failures(initial, filtered, restored) {
     subprocess.run(["node", "-e", script], cwd=run.ROOT, check=True)
 
 
+@pytest.mark.skipif(shutil.which("node") is None, reason="requires Node.js")
+def test_mobile_requires_complete_positive_counts_across_sort_states():
+    script = r"""
+const assert = require('node:assert/strict');
+const { mobile } = require('./evals/outcomes/browser.cjs');
+
+async function run(values) {
+  const states = ['initial', 'total', 'today'];
+  let stage = 0;
+  function text() {
+    const rows = ['magnitudedev/\nmagnitude Total stars: 17,458 Today: +1,473',
+      'zed-industries/gpui Today: +1,078 Total stars: 5,306',
+      'ruvnet/RuView Total stars: 107,029 Today: ' + values[stage]];
+    return (stage === 1 ? [2, 0, 1] : [0, 1, 2]).map(i => rows[i]).join('\n');
+  }
+  const page = {
+    locator: () => ({innerText: text, boundingBox: () => ({width: 44, height: 44})}),
+    click(id) { stage = states.indexOf(id.slice(1)); },
+    evaluate: () => true, waitForTimeout() {},
+  };
+  const failed = [];
+  await mobile(page, (name, ok) => { if (!ok) failed.push(name); });
+  return failed;
+}
+(async () => {
+  assert.deepEqual(await run(['+251', '251', '+251']), []);
+  for (const bad of ['+2,510', '−251', '+251.9', '+251k', '251%']) {
+    for (const [i, name] of ['initial', 'total', 'today'].entries()) {
+      const values = ['+251', '+251', '+251'];
+      values[i] = bad;
+      assert.deepEqual(await run(values), [name], bad + ' at ' + name);
+    }
+  }
+})().catch(err => { console.error(err); process.exitCode = 1; });
+"""
+    subprocess.run(["node", "-e", script], cwd=run.ROOT, check=True)
+
+
 def visual_fixture(tmp_path):
     case = next(c for c in cases() if c["id"] == "preferences")
     browser = tmp_path / "browser"
