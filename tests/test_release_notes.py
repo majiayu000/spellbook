@@ -137,6 +137,23 @@ class ReleaseNotesTests(unittest.TestCase):
         for name in release_notes.PINNED_DOCS:
             self.assertIn(f"{name}: pins v0.1.0 instead of v0.2.0", err)
 
+    def test_check_docs_rejects_suffixed_refs_alongside_a_matching_pin(self):
+        cases = [
+            ("--version v0.2.0-rc.1", "v0.2.0-rc.1"),
+            ("--version v0.2.0+build.3", "v0.2.0+build.3"),
+            ("https://raw.githubusercontent.com/majiayu000/spellbook/v0.2.0-rc.1/install.sh",
+             "v0.2.0-rc.1"),
+        ]
+        for example, stale in cases:
+            with self.subTest(example=example):
+                root = self.make_repo()
+                with (root / "README_CN.md").open("a", encoding="utf-8") as handle:
+                    handle.write(f"\n{example}\n")
+                code, out, err = self.run_main("v0.2.0", "--check-docs", "--root", str(root))
+                self.assertEqual(code, 1)
+                self.assertEqual(out, "")
+                self.assertIn(f"README_CN.md: pins {stale} instead of v0.2.0", err)
+
     def test_check_docs_reports_missing_pins(self):
         root = self.make_repo()
         (root / "README_CN.md").write_text("no install command here\n", encoding="utf-8")
