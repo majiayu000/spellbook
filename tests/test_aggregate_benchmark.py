@@ -189,6 +189,36 @@ class BenchmarkTokenTests(unittest.TestCase):
                        timing={"total_tokens": 0})
         self.assertEqual(self.benchmark()["runs"][0]["result"]["tokens"], 0)
 
+    def test_cli_validates_tokens_before_fallback_and_aggregation(self):
+        self.write_run(grading_timing={"total_tokens": True},
+                       timing={"total_tokens": 0, "total_duration_seconds": 2})
+        self.write_run(number=2, grading_timing={"total_tokens": -1},
+                       timing={"total_tokens": 12.0, "total_duration_seconds": 4})
+        self.write_run(config="without_skill", grading_timing={"total_tokens": "pending"},
+                       timing={"total_tokens": 2.5, "total_duration_seconds": 6})
+        subprocess.run([sys.executable, str(SCRIPT), str(self.root)], check=True,
+                       capture_output=True, text=True)
+        report = json.loads((self.root / "benchmark.json").read_text(encoding="utf-8"))
+        self.assertEqual([r["result"]["tokens"] for r in report["runs"]], [0, 12, None])
+        stats = report["run_summary"]
+        self.assertEqual(stats["with_skill"]["tokens"]["mean"], 6)
+        self.assertIsNone(stats["without_skill"]["tokens"]["mean"])
+        self.assertIsNone(stats["delta"]["tokens"])
+        self.assertEqual(stats["delta"]["time_seconds"], "-3.0")
+        self.assertIn("| Tokens | 6 ± 8 | N/A | N/A |",
+                      (self.root / "benchmark.md").read_text(encoding="utf-8"))
+
+    def test_direct_token_statistics_accept_only_viewer_safe_counts(self):
+        for value in (False, True, -1, 1.5, "17", [], float("nan"), float("inf"), 2**53):
+            with self.subTest(value=value):
+                stats = aggregate.aggregate_results({"a": [{"tokens": value}],
+                                                     "b": [{"tokens": 0}]})
+                self.assertIsNone(stats["a"]["tokens"]["mean"])
+                self.assertIsNone(stats["delta"]["tokens"])
+        maximum = 2**53 - 1
+        self.assertEqual(aggregate.aggregate_results({"a": [{"tokens": maximum}]})
+                         ["a"]["tokens"]["max"], maximum)
+
     def test_output_characters_never_substitute_for_missing_tokens(self):
         self.write_run()
         self.write_run(number=2, timing={"total_tokens": None})

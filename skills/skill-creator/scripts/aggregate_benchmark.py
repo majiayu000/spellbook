@@ -71,6 +71,13 @@ def _pass_rate(value):
     return value if type(value) in (int, float) and 0 <= value <= 1 else None
 
 
+def _count(value):
+    """A count must be a non-negative whole number representable by the JSON viewer."""
+    if type(value) in (int, float) and 0 <= value < 2**53 and value == int(value):
+        return int(value)
+    return None
+
+
 def _duration(value):
     """Elapsed seconds may be zero; missing, negative and non-finite values are not times."""
     return value if type(value) in (int, float) and 0 <= value <= sys.float_info.max else None
@@ -147,11 +154,7 @@ def load_run_results(benchmark_dir: Path) -> dict:
                     "pass_rate": _pass_rate(summary.get("pass_rate")),
                 }
                 for field in ("passed", "failed", "total"):
-                    value = summary.get(field)
-                    # Match the viewer: accept safe whole numbers, not booleans.
-                    is_count = (type(value) in (int, float) and 0 <= value < 2**53
-                                and value == int(value))
-                    result[field] = int(value) if is_count else None
+                    result[field] = _count(summary.get(field))
 
                 # Resolve tokens independently of duration. None means unmeasured;
                 # zero is a measurement and must not trigger a fallback.
@@ -159,7 +162,7 @@ def load_run_results(benchmark_dir: Path) -> dict:
                 if not isinstance(timing, dict):
                     timing = {}
                 result["time_seconds"] = _duration(timing.get("total_duration_seconds"))
-                result["tokens"] = timing.get("total_tokens")
+                result["tokens"] = _count(timing.get("total_tokens"))
                 timing_file = run_dir / "timing.json"
                 if timing_file.exists() and (result["time_seconds"] is None or result["tokens"] is None):
                     try:
@@ -170,7 +173,7 @@ def load_run_results(benchmark_dir: Path) -> dict:
                         if result["time_seconds"] is None:
                             result["time_seconds"] = _duration(timing_data.get("total_duration_seconds"))
                         if result["tokens"] is None:
-                            result["tokens"] = timing_data.get("total_tokens")
+                            result["tokens"] = _count(timing_data.get("total_tokens"))
                     except json.JSONDecodeError as e:
                         print(f"Warning: Invalid JSON in {timing_file}: {e}")
 
@@ -232,7 +235,7 @@ def aggregate_results(results: dict) -> dict:
 
         pass_rates = [_pass_rate(r.get("pass_rate")) for r in runs]
         times = [_duration(r.get("time_seconds")) for r in runs]
-        tokens = [r.get("tokens") for r in runs]
+        tokens = [_count(r.get("tokens")) for r in runs]
 
         run_summary[config] = {
             "pass_rate": calculate_stats(pass_rates) if all(rate is not None for rate in pass_rates)
