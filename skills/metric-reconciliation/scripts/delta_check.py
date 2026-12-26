@@ -14,8 +14,12 @@ from __future__ import annotations
 
 import json
 import sys
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, localcontext
 from pathlib import Path
+
+
+# Bound exact arithmetic and fixed-point display before expanding exponents.
+DECIMAL_LIMIT = 4096
 
 
 class InputError(ValueError):
@@ -32,6 +36,10 @@ def number(value: object, label: str) -> Decimal:
         parsed = Decimal("NaN")
     if not parsed.is_finite():
         raise InputError(f"{label} must be a number, got {value!r}")
+    _, digits, exponent = parsed.as_tuple()
+    if (len(digits) > DECIMAL_LIMIT or abs(exponent) > DECIMAL_LIMIT
+            or abs(parsed.adjusted()) > DECIMAL_LIMIT):
+        raise InputError(f"{label} exceeds the supported decimal range (4096 digits/exponent)")
     return parsed
 
 
@@ -58,7 +66,7 @@ def load(path: Path) -> dict:
                           object_pairs_hook=unique_object)
     except OSError as exc:
         raise InputError(f"cannot read {path}: {exc.strerror}") from exc
-    except ValueError as exc:
+    except (ValueError, InvalidOperation) as exc:
         raise InputError(f"invalid JSON in {path}: {exc}") from exc
     if not isinstance(data, dict):
         raise InputError("top level must be an object")
@@ -78,8 +86,23 @@ def display_amount(value: Decimal) -> str:
     return cents if Decimal(cents) == value else str(value)
 
 
+def exact_totals(alternate: Decimal, canonical: Decimal,
+                 amounts: list[Decimal]) -> tuple[Decimal, Decimal, Decimal]:
+    # Align all terms to the finest decimal place. The sum of N signed terms
+    # needs at most the widest aligned coefficient plus the carry digits of N.
+    values = [alternate, canonical, *amounts]
+    lowest = min(0, min(value.as_tuple().exponent for value in values))
+    highest = max(0, max(value.adjusted() for value in values))
+    with localcontext() as ctx:
+        ctx.prec = max(28, highest - lowest + 1 + len(str(len(values))))
+        gap = alternate - canonical
+        explained = sum(amounts, Decimal(0))
+        return gap, explained, gap - explained
+
+
 def check(data: dict, tolerance_override: str | Decimal | None) -> int:
-    gap = side(data, "alternate") - side(data, "canonical")
+    alternate = side(data, "alternate")
+    canonical = side(data, "canonical")
     # Validate the file even when the caller overrides its threshold.
     tolerance = tolerance_value(data.get("tolerance", "0.01"), "tolerance")
     if tolerance_override is not None:
@@ -88,7 +111,7 @@ def check(data: dict, tolerance_override: str | Decimal | None) -> int:
     rows = data.get("rows")
     if not isinstance(rows, list):
         raise InputError("rows must be a list")
-    explained = Decimal(0)
+    amounts = []
     open_rows = []
     for idx, row in enumerate(rows):
         if not isinstance(row, dict):
@@ -109,16 +132,16 @@ def check(data: dict, tolerance_override: str | Decimal | None) -> int:
         evidence = row.get("evidence")
         if not isinstance(evidence, str) or not evidence.strip():
             raise InputError(f"row {idx} ({cause}) has no evidence text")
-        explained += amount
+        amounts.append(amount)
 
-    residual = gap - explained
+    gap, explained, residual = exact_totals(alternate, canonical, amounts)
     print(f"gap        = {display_amount(gap)}")
     print(f"explained  = {display_amount(explained)}")
     print(f"residual   = {display_amount(residual)} (tolerance {tolerance})")
     for idx, cause, amount in open_rows:
         print(f"OPEN row {idx}: {cause} {display_amount(amount)} (excluded from sum)")
 
-    if abs(residual) <= tolerance:
+    if residual.copy_abs() <= tolerance:
         print("BALANCED")
         return 0
     print("UNBALANCED: report the residual as an open item")
