@@ -32,7 +32,12 @@
     }
     values() { const now = performance.now(); return Object.fromEntries(Object.entries(this.s).map(([k, s]) => [k, this.sample(s, now).x])); }
     velocities() { const now = performance.now(); return Object.fromEntries(Object.entries(this.s).map(([k, s]) => [k, this.sample(s, now).v])); }
-    draw() { this.render(this.values()); }
+    draw() {
+      // A preference change can arrive between frames, without another set().
+      // Park every tracked value so disabling reduced motion cannot resume an old trajectory.
+      if (reduced.matches) for (const s of Object.values(this.s)) { s.x = s.to; s.v = 0; }
+      this.render(this.values());
+    }
     // targets: {key: to}; speeds: {key: w} to give one value a different spring (e.g. leading vs trailing edge);
     // velocities: {key: v} to hand over a release velocity (e.g. after a drag).
     set(targets, speeds = {}, velocities = {}) {

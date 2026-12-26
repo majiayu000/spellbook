@@ -187,7 +187,7 @@ class Motion{
  constructor(initial,render){this.s={};this.render=render;this.raf=0;for(const[k,v]of Object.entries(initial))this.s[k]={x:v,v:0,to:v,t:performance.now(),w:22};this.draw()}
  sample(s,now){const t=(now-s.t)/1000,z=.84,w=s.w,a=z*w,b=w*Math.sqrt(1-z*z),d=s.x-s.to,c=(s.v+a*d)/b,e=Math.exp(-a*t),co=Math.cos(b*t),si=Math.sin(b*t);return{x:s.to+e*(d*co+c*si),v:e*((-a*d+b*c)*co+(-a*c-b*d)*si)}}
  values(){const now=performance.now();return Object.fromEntries(Object.entries(this.s).map(([k,s])=>[k,this.sample(s,now).x]))}
- draw(){this.render(this.values())}
+ draw(){if(reduced.matches)for(const s of Object.values(this.s)){s.x=s.to;s.v=0}this.render(this.values())}
  set(targets,speeds={},velocities={}){const now=performance.now();for(const[k,to]of Object.entries(targets)){const old=this.s[k],p=this.sample(old,now);this.s[k]={x:reduced.matches?to:p.x,v:reduced.matches?0:(velocities[k]??p.v),to,t:now,w:speeds[k]||old.w}}this.start()}
  snap(targets){const now=performance.now();for(const[k,to]of Object.entries(targets))this.s[k]={...this.s[k],x:to,to,v:0,t:now};this.draw()}
  start(){if(this.raf)return;const tick=()=>{this.raf=0;this.draw();const now=performance.now();if(Object.values(this.s).some(s=>{const p=this.sample(s,now);return Math.abs(p.x-s.to)>.01||Math.abs(p.v)>.05}))this.raf=requestAnimationFrame(tick)};this.raf=requestAnimationFrame(tick)}
