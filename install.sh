@@ -842,6 +842,7 @@ main() {
     echo ""
 }
 
-if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+# Bash leaves BASH_SOURCE empty when reading the installer from stdin.
+if [[ -z "${BASH_SOURCE[0]:-}" || "${BASH_SOURCE[0]}" == "$0" ]]; then
     main "$@"
 fi
