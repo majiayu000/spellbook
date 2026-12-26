@@ -107,7 +107,9 @@ git clone https://github.com/majiayu000/spellbook.git
 For a directory skill, run `npx skills add majiayu000/spellbook --skill <skill-name>`.
 The CLI can miss legacy single-file skills. For either layout, run
 `bash install.sh --target <target> --skills <skill-name>` from a Spellbook checkout
-to install at user scope. Choose `claude`, `codex`, or `all` for the target.
+to install at user scope. Choose `claude`, `codex`, or `all` for the target. If a comma-separated selection
+contains an unknown skill, the installer exits with an error before changing any
+selected skill links. Use `bash install.sh --list` to check the available names.
 
 - Directory skills: `skills/<skill-name>/SKILL.md`
 - File skills: `skills/<skill-name>.SKILL.md`

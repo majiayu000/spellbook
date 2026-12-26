@@ -530,18 +530,16 @@ install_all_skills() {
 install_skills_to_dir() {
     local skills_dir="$1"
     local runtime_name="$2"
-    local skills_list="$3"
-    local runtime_id
+    shift 2
+    local runtime_id skill
 
     runtime_id=$(runtime_id_for_name "$runtime_name")
 
-    info "Installing selected skills for $runtime_name: $skills_list"
+    info "Installing selected skills for $runtime_name: $*"
 
-    IFS=',' read -ra SKILLS <<< "$skills_list"
     local count=0
 
-    for skill in "${SKILLS[@]}"; do
-        skill=$(echo "$skill" | xargs) # trim whitespace
+    for skill in "$@"; do
         validate_skill_name "$skill"
 
         # Check if directory-based skill
@@ -571,7 +569,7 @@ install_skills_to_dir() {
             count=$((count + 1))
             info "  ✓ $skill"
         else
-            warn "  ✗ $skill (not found)"
+            error "Unknown skill: $skill. Run the installer with --list to see available skills."
         fi
     done
 
@@ -580,15 +578,25 @@ install_skills_to_dir() {
 
 # Install specific skills
 install_skills() {
-    local skills_list="$1"
+    local -a selected
+    local i
+    IFS=',' read -ra selected <<< "$1"
+
+    # Validate the whole request before linking or pruning skills in either runtime.
+    for i in "${!selected[@]}"; do
+        selected[$i]=$(printf '%s' "${selected[$i]}" | xargs)
+        validate_skill_name "${selected[$i]}"
+        is_current_installable_skill "${selected[$i]}" ||
+            error "Unknown skill: ${selected[$i]}. Run the installer with --list to see available skills."
+    done
 
     if target_includes_claude; then
-        install_skills_to_dir "$CLAUDE_SKILLS_DIR" "Claude Code" "$skills_list"
+        install_skills_to_dir "$CLAUDE_SKILLS_DIR" "Claude Code" "${selected[@]}"
     fi
 
     if target_includes_codex; then
         prune_legacy_codex_skills
-        install_skills_to_dir "$CODEX_SKILLS_DIR" "Codex" "$skills_list"
+        install_skills_to_dir "$CODEX_SKILLS_DIR" "Codex" "${selected[@]}"
     fi
 }
 

@@ -62,6 +62,8 @@ class InstallVersionTests(unittest.TestCase):
         env.update(GIT_ENV)
         env["HOME"] = str(self.home)
         env["SPELLBOOK_REPO_URL"] = str(self.remote)
+        env.pop("CODEX_SKILLS_DIR", None)
+        env.pop("CODEX_HOME", None)
         env.pop("SPELLBOOK_VERSION", None)
         if version is not None:
             env["SPELLBOOK_VERSION"] = version
@@ -142,6 +144,39 @@ class InstallVersionTests(unittest.TestCase):
                 result = self.run_installer("validate_version", version=value)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("Invalid version", result.stdout + result.stderr)
+
+    def test_unknown_selected_skill_fails_without_reporting_completion(self):
+        result = self.run_installer("main --target codex --skills codebase-audti")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("codebase-audti", result.stdout + result.stderr)
+        self.assertNotIn("Installation complete!", result.stdout)
+
+    def test_mixed_unknown_selection_does_not_install_partial_request(self):
+        skills = self.remote / "skills"
+        (skills / "demo").mkdir(parents=True)
+        (skills / "demo" / "SKILL.md").write_text("---\nname: demo\n---\n")
+        (skills / "legacy.SKILL.md").write_text("---\nname: legacy\n---\n")
+        scripts = self.remote / "scripts"
+        scripts.mkdir()
+        for helper in ("skill_frontmatter.py", "runtime_compatibility.py"):
+            (scripts / helper).write_bytes((ROOT / "scripts" / helper).read_bytes())
+        git("add", "skills", "scripts", cwd=self.remote)
+        git("commit", "--quiet", "-m", "test skills", cwd=self.remote)
+
+        result = self.run_installer("main --target all --skills 'demo, legacy, missing'")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("missing", result.stdout + result.stderr)
+        self.assertNotIn("Installation complete!", result.stdout)
+        for target in (".claude", ".agents"):
+            for name in ("demo", "legacy"):
+                self.assertFalse((self.home / target / "skills" / name).exists())
+
+        valid = self.run_installer("main --target all --skills 'demo, legacy'")
+        self.assertEqual(valid.returncode, 0, valid.stdout + valid.stderr)
+        for target in (".claude", ".agents"):
+            for name in ("demo", "legacy"):
+                installed = self.home / target / "skills" / name / "SKILL.md"
+                self.assertEqual(installed.read_text(), f"---\nname: {name}\n---\n")
 
     def test_version_flag_is_parsed_with_other_options(self):
         result = self.run_installer(
