@@ -83,6 +83,39 @@ class InstallVersionTests(unittest.TestCase):
     def head(self):
         return git("rev-parse", "HEAD", cwd=self.checkout)
 
+    def test_piped_quick_start_installs_from_the_requested_release(self):
+        (self.remote / "agents").mkdir()
+        (self.remote / "agents" / "demo.md").write_text("demo agent\n", encoding="utf-8")
+        git("add", "agents", cwd=self.remote)
+        self.commit_and_tag("v0.11.0")
+        self.commit_and_tag("v0.12.0")
+
+        # Both READMEs deliver install.sh on stdin. Use a local pipe and Git
+        # remote so this exercises the same Bash entry point without a network.
+        result = self.run_installer("cat ./install.sh | bash -s -- --version v0.11.0 --target all")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Installation complete!", result.stdout)
+        self.assertEqual(self.head(), self.commits["v0.11.0"])
+        agent = self.home / ".claude" / "agents" / "demo.md"
+        self.assertTrue(agent.is_symlink())
+        self.assertEqual(agent.read_text(encoding="utf-8"), "demo agent\n")
+        self.assertTrue((self.home / ".agents" / "skills").is_dir())
+
+    def test_entry_point_modes_preserve_help_errors_and_sourcing(self):
+        for command in ("bash ./install.sh --help", "cat ./install.sh | bash -s -- --help"):
+            with self.subTest(command=command):
+                result = self.run_installer(command)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("Usage:", result.stdout)
+        invalid = self.run_installer("cat ./install.sh | bash -s -- --not-an-option")
+        self.assertNotEqual(invalid.returncode, 0)
+        self.assertIn("Unknown option", invalid.stdout + invalid.stderr)
+
+        sourced = self.run_installer("declare -F main")
+        self.assertEqual(sourced.returncode, 0, sourced.stdout + sourced.stderr)
+        self.assertEqual(sourced.stdout, "main\n")
+        self.assertFalse(self.checkout.exists())
+
     def test_fresh_install_pins_requested_tag(self):
         result = self.run_installer("validate_version; setup_repo", version="v0.1.0")
 
