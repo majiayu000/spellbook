@@ -728,6 +728,17 @@ parse_args() {
     done
 
     set -- "${POSITIONAL[@]}"
+    # Validate the whole operation before dispatch, especially before uninstall.
+    if [[ "${1:-}" == "--skills" ]]; then
+        if [[ -z "${2:-}" || "$2" == -* ]]; then
+            error "Please provide a comma-separated list of skills"
+        fi
+        if (( $# > 2 )); then
+            error "Unexpected argument after skill list: $3"
+        fi
+    elif (( $# > 1 )); then
+        error "Unexpected argument after $1: $2"
+    fi
     PARSED_ARGS=("$@")
 }
 
@@ -768,9 +779,6 @@ main() {
                 install_supported_agents
                 ;;
             --skills)
-                if [ -z "${2:-}" ]; then
-                    error "Please provide a comma-separated list of skills"
-                fi
                 check_prerequisites
                 setup_repo
                 check_skill_conflicts

@@ -202,3 +202,34 @@ def test_uninstall_respects_target_across_current_and_legacy_codex_dirs(
     assert (legacy / "personal").is_symlink()
     assert (legacy / "personal").resolve() == personal
     assert source.exists() == (target != "all")
+
+
+@pytest.mark.parametrize(("args", "error"), [
+    (["--uninstall", "--skills", "demo"], "Unexpected argument"),
+    (["--uninstall", "--help"], "Unexpected argument"),
+    (["--uninstall", "demo"], "Unexpected argument"),
+    (["--help", "--uninstall"], "Unexpected argument"),
+    (["--skills", "demo", "--uninstall"], "Unexpected argument"),
+    (["--skills", "--uninstall"], "Please provide a comma-separated list of skills"),
+])
+def test_ambiguous_cli_never_starts_an_operation(tmp_path: Path, args: list[str], error: str) -> None:
+    source = tmp_path / ".spellbook" / "skills" / "demo"
+    source.mkdir(parents=True)
+    (source / "SKILL.md").write_text("keep")
+    link = tmp_path / ".agents" / "skills" / "demo"
+    link.parent.mkdir(parents=True)
+    link.symlink_to(source, target_is_directory=True)
+
+    env = {**os.environ, "HOME": str(tmp_path), "CODEX_HOME": str(tmp_path / ".codex"),
+           "CODEX_SKILLS_DIR": str(link.parent), "SPELLBOOK_VERSION": "main",
+           "GIT_ALLOW_PROTOCOL": "file"}
+    result = subprocess.run(
+        ["bash", str(ROOT / "install.sh"), "--target", "all", *args],
+        env=env, capture_output=True, text=True, check=False, timeout=10,
+    )
+
+    assert result.returncode != 0
+    assert error in result.stdout + result.stderr
+    assert "Checking prerequisites" not in result.stdout
+    assert link.is_symlink()
+    assert (source / "SKILL.md").read_text() == "keep"
