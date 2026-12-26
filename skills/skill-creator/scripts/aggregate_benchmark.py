@@ -247,9 +247,24 @@ def aggregate_results(results: dict) -> dict:
             else dict.fromkeys(("mean", "stddev", "min", "max"))
         }
 
+    # These are pooled run means. Comparing them across different eval weights
+    # can report a skill effect even when both arms match on every single eval.
+    def eval_counts(runs):
+        return Counter(run.get("eval_id") for run in runs)
+
+    comparable = False
+    if len(configs) >= 2:
+        primary_runs, baseline_runs = (results[name] for name in configs[:2])
+        primary, baseline = eval_counts(primary_runs), eval_counts(baseline_runs)
+        # Equal proportions suffice; repeats need not have matching run numbers.
+        comparable = bool(primary and baseline) and primary.keys() == baseline.keys() and all(
+            primary[case] * len(baseline_runs) == baseline[case] * len(primary_runs)
+            for case in primary
+        )
+
     # A missing or empty side is not a measured zero.
     def difference(metric: str, digits: int):
-        if len(configs) < 2:
+        if not comparable:
             return None
         primary, baseline = (run_summary[name][metric]["mean"] for name in configs[:2])
         if primary is None or baseline is None:
@@ -396,6 +411,14 @@ def generate_markdown(benchmark: dict) -> str:
         lines.extend([
             "",
             "Token statistics are N/A when a configuration has no loaded runs or at least one loaded run lacks a token measurement. The token delta requires both configuration means."
+        ])
+
+    if len(configs) >= 2:
+        lines.extend([
+            "",
+            "Deltas compare pooled means only when each eval has the same share "
+            "of loaded runs in both configurations. Otherwise the individual "
+            "configuration statistics remain visible without a delta."
         ])
 
     # Notes section
