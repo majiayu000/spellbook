@@ -147,6 +147,9 @@ def package_skill(skill_path, output_dir=None):
         package_entries = collect_package_entries(skill_path)
         with zipfile.ZipFile(skill_filename, 'w', zipfile.ZIP_DEFLATED) as zipf:
             for file_path, arcname in package_entries:
+                # A repeat build inside the skill tree discovers its previous output.
+                if file_path == skill_filename:
+                    continue
                 zipf.write(file_path, arcname)
                 print(f"  Added: {arcname}")
 
