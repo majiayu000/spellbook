@@ -41,7 +41,11 @@ The tool checks `sum(rows.amount) == alternate.value - canonical.value` within
 `tolerance` (default: 0.01). Set `"tolerance"` at the top level for a report-specific
 threshold. An explicit `--tolerance NUMBER` overrides that threshold for one run,
 including `--tolerance 0` for an exact match. Both values must be finite and
-non-negative. Rows marked
+non-negative. Arithmetic uses exact decimal sums and differences, independent of
+row order. Each numeric input (including amounts on open rows and both tolerance
+values) supports at most 4096 coefficient digits, with both its decimal exponent
+and adjusted exponent (the highest occupied decimal place) between -4096 and 4096.
+Unsupported inputs exit 2 without a balance result. Rows marked
 `"open": true` are excluded from the sum and must be listed in the report's open items.
 
 ## Done-when

@@ -145,3 +145,69 @@ def test_duplicate_json_fields_do_not_produce_balance_results(tmp_path, content,
     assert result.stdout == ""
     assert f"duplicate field {key!r}" in result.stderr
     assert "Traceback" not in result.stderr
+
+
+@pytest.mark.parametrize(("gap", "amounts", "tolerance", "residual", "code"), [
+    ("1.0000000000000000000000000001", ["1"], "0", "1e-28", 1),
+    ("1", ["1", "1e-28"], "0", "-1e-28", 1),
+    ("0.0100000000000000000000000001", [], "0.01", "0.0100000000000000000000000001", 1),
+    ("-0.0100000000000000000000000001", [], "0.01", "-0.0100000000000000000000000001", 1),
+    ("1e-28", ["1", "1e-28", "-1"], "0", "0", 0),
+    ("1e-28", ["1", "-1", "1e-28"], "0", "0", 0),
+    ("0.02", ["1e28", "0.02", "-1e28"], "0", "0", 0),
+    ("1.00000000000000000000000000001", [], "1", "1.00000000000000000000000000001", 1),
+    ("-1.00000000000000000000000000001", [], "1", "-1.00000000000000000000000000001", 1),
+    ("1", [], "1", "1", 0),
+    ("-1", [], "1", "-1", 0),
+    ("1e-4096", ["1e4096", "1e-4096", "-1e4096"], "0", "0", 0),
+])
+def test_exact_residual_and_inclusive_tolerance(tmp_path, gap, amounts, tolerance, residual, code):
+    from decimal import Decimal
+    from itertools import permutations
+
+    for order in set(permutations(amounts)):
+        data = {"canonical": {"value": 0}, "alternate": {"value": gap},
+                "rows": [row(a) for a in order], "tolerance": tolerance}
+        result = run(tmp_path, data)
+        assert result.returncode == code, result.stdout + result.stderr
+        lines = result.stdout.splitlines()
+        assert Decimal(lines[2].split(" = ")[1].split(" (")[0]) == Decimal(residual)
+
+
+def test_exact_literal_json_decimals_and_override(tmp_path):
+    result = run(tmp_path,
+                 '{"canonical":{"value":1.00000000000000000000000000001},'
+                 '"alternate":{"value":2},"rows":[],"tolerance":1}',
+                 "--tolerance", "0.99999999999999999999999999998")
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "residual   = 0.99999999999999999999999999999" in result.stdout
+
+
+@pytest.mark.parametrize("value", ["1e4097", "1e-4097", "0e4097", "9" * 4097, "12e4096"])
+@pytest.mark.parametrize("target", ["side", "row", "open", "tolerance", "override"])
+def test_unsupported_decimal_domain_has_no_balance_output(tmp_path, value, target):
+    data = report(row(100))
+    args = []
+    if target == "side":
+        data["alternate"]["value"] = value
+    elif target in ("row", "open"):
+        data["rows"].append(row(value, open=target == "open"))
+    elif target == "tolerance":
+        data["tolerance"] = value
+        args = ["--tolerance", "0"]
+    else:
+        args = ["--tolerance", value]
+    result = run(tmp_path, data, *args)
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert "supported decimal" in result.stderr
+    assert "Traceback" not in result.stderr
+
+
+def test_unrepresentable_literal_json_exponent_exits_two(tmp_path):
+    result = run(tmp_path,
+                 '{"canonical":{"value":0},"alternate":{"value":1e999999999999999999999999},'
+                 '"rows":[]}')
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert "Traceback" not in result.stderr
