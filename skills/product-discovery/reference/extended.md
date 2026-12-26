@@ -82,8 +82,8 @@ Dismissing early negative feedback as "just a few users"
 
 ## See Also
 
-- [reference/market-research.md](reference/market-research.md) — TAM/SAM/SOM, Porter's Five Forces
-- [reference/user-research.md](reference/user-research.md) — Interview guides, survey methods, ethnography
-- [reference/competitive-analysis.md](reference/competitive-analysis.md) — Competitive frameworks and analysis
-- [reference/opportunity-frameworks.md](reference/opportunity-frameworks.md) — JTBD, Kano, Value Proposition Canvas
-- [templates/discovery-template.md](templates/discovery-template.md) — Product discovery document template
+- [reference/market-research.md](market-research.md) — TAM/SAM/SOM, Porter's Five Forces
+- [reference/user-research.md](user-research.md) — Interview guides, survey methods, ethnography
+- [reference/competitive-analysis.md](competitive-analysis.md) — Competitive frameworks and analysis
+- [reference/opportunity-frameworks.md](opportunity-frameworks.md) — JTBD, Kano, Value Proposition Canvas
+- [templates/discovery-template.md](../templates/discovery-template.md) — Product discovery document template

@@ -248,7 +248,7 @@ Use RACI matrix:
 
 ## See Also
 
-- [reference/user-stories.md](reference/user-stories.md) — User story writing guide
-- [reference/prioritization.md](reference/prioritization.md) — Prioritization frameworks
-- [reference/acceptance-criteria.md](reference/acceptance-criteria.md) — BDD and acceptance criteria patterns
-- [templates/prd-template.md](templates/prd-template.md) — Copy-paste PRD template
+- [reference/user-stories.md](user-stories.md) — User story writing guide
+- [reference/prioritization.md](prioritization.md) — Prioritization frameworks
+- [reference/acceptance-criteria.md](acceptance-criteria.md) — BDD and acceptance criteria patterns
+- [templates/prd-template.md](../templates/prd-template.md) — Copy-paste PRD template

@@ -608,8 +608,8 @@ pod.restart_count: counter
 
 ## See Also
 
-- [reference/cicd.md](reference/cicd.md) — CI/CD pipeline patterns and examples
-- [reference/containers.md](reference/containers.md) — Docker and Kubernetes deep dive
-- [reference/release-strategies.md](reference/release-strategies.md) — Deployment patterns comparison
-- [templates/github-actions.yaml](templates/github-actions.yaml) — Production-ready workflow
-- [templates/Dockerfile](templates/Dockerfile) — Secure multi-stage Dockerfile
+- [reference/cicd.md](cicd.md) — CI/CD pipeline patterns and examples
+- [reference/containers.md](containers.md) — Docker and Kubernetes deep dive
+- [reference/release-strategies.md](release-strategies.md) — Deployment patterns comparison
+- [templates/github-actions.yaml](../templates/github-actions.yaml) — Production-ready workflow
+- [templates/Dockerfile](../templates/Dockerfile) — Secure multi-stage Dockerfile

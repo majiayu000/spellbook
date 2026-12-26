@@ -203,8 +203,8 @@ const maskCard = (card) => `****${card.slice(-4)}`;
 
 ## See Also
 
-- [reference/event-tracking.md](reference/event-tracking.md) — Event tracking and data modeling guide
-- [reference/metrics-framework.md](reference/metrics-framework.md) — North Star, AARRR, key metrics deep dive
-- [reference/experimentation.md](reference/experimentation.md) — A/B testing and statistical best practices
-- [reference/retention.md](reference/retention.md) — Cohort analysis and retention strategies
-- [templates/tracking-plan.md](templates/tracking-plan.md) — Event tracking plan template
+- [reference/event-tracking.md](event-tracking.md) — Event tracking and data modeling guide
+- [reference/metrics-framework.md](metrics-framework.md) — North Star, AARRR, key metrics deep dive
+- [reference/experimentation.md](experimentation.md) — A/B testing and statistical best practices
+- [reference/retention.md](retention.md) — Cohort analysis and retention strategies
+- [templates/tracking-plan.md](../templates/tracking-plan.md) — Event tracking plan template
