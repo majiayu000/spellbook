@@ -1,7 +1,9 @@
 import io
 import importlib.util
+import os
 import subprocess
 import sys
+import time
 import types
 import unittest
 import zipfile
@@ -75,6 +77,32 @@ class PackageSkillTests(unittest.TestCase):
                     sorted(archive.namelist()),
                     ["safe-skill/SKILL.md", "safe-skill/references/notes.md"],
                 )
+
+    def test_cli_packages_epoch_dated_assets_without_changing_source_timestamps(self):
+        with TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            skill = self.make_skill(root)
+            asset = skill / "example.txt"
+            asset.write_bytes(b"example")
+            # Set a representable date on the other member to detect a blanket
+            # timestamp rewrite. ZIP stores DOS timestamps in local time.
+            os.utime(asset, (0, 0))
+            os.utime(skill / "SKILL.md", (946684800, 946684800))
+            output = root / "dist"
+            result = subprocess.run(
+                [sys.executable, str(PACKAGE_SKILL_SCRIPT), str(skill), str(output)],
+                capture_output=True, text=True, timeout=10,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            with zipfile.ZipFile(output / "safe-skill.skill") as archive:
+                self.assertEqual(archive.read("safe-skill/example.txt"), b"example")
+                self.assertEqual(
+                    archive.getinfo("safe-skill/example.txt").date_time, (1980, 1, 1, 0, 0, 0)
+                )
+                self.assertEqual(
+                    archive.getinfo("safe-skill/SKILL.md").date_time, time.localtime(946684800)[:6]
+                )
+            self.assertEqual(asset.stat().st_mtime, 0)
 
     def test_repack_inside_source_does_not_include_its_own_output(self):
         for args in ([], ["dist"]):
