@@ -149,16 +149,16 @@ def parse_repository(article: Tag) -> Optional[Dict[str, Any]]:
                     language = candidate
                     break
 
-        # Stars 总数
-        stars_tag = article.select_one("a[href$='/stargazers'], a[href*='stargazers']")
-        stars_text = safe_text(stars_tag)
-        stars = parse_stars(stars_text)
+        # Match the listed repository's own counter endpoint. A substring
+        # can also match the repository heading or another project's link.
+        def repository_count(endpoint: str) -> int:
+            path = re.escape(f"/{full_name}/{endpoint}")
+            target = re.compile(rf"^(?:{re.escape(GITHUB_BASE)})?{path}/?(?:[?#].*)?$", re.I)
+            return parse_stars(safe_text(article.find("a", href=target)))
 
+        stars = repository_count("stargazers")
+        forks = repository_count("forks")
         period_stars = _period_stars(article)
-
-        # Forks (可选)
-        forks_tag = article.select_one("a[href$='/forks'], a[href*='forks']")
-        forks = parse_stars(safe_text(forks_tag))
 
         owner, name = full_name.split("/", 1) if "/" in full_name else (full_name, "")
 
