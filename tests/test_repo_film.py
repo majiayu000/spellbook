@@ -115,6 +115,14 @@ class RepoFilmTests(unittest.TestCase):
                 self.assertFalse((out / "assets").exists())
                 self.assertFalse(list(out.glob("template-backup-*")))
 
+    def test_unicode_line_separators_remain_in_commit_subjects(self):
+        labels = ["before", "line\u2028break", "paragraph\u2029break", "after"]
+        for label in labels:
+            self.commit(f"feat: {label}")
+        rows = self.lanes()["commits"]
+        self.assertEqual([row["label"] for row in rows], labels)
+        self.assertEqual([row["p"] for row in rows], [[], [0], [1], [2]])
+
     def test_window_keeps_main_commits_behind_a_backdated_tip(self):
         self.commit("feat: earlier main")
         self.commit("feat: later main")
