@@ -15,8 +15,19 @@
       this.draw();
     }
     sample(s, now) {
-      const t = (now - s.t) / 1000, z = this.zeta, w = s.w, a = z * w, b = w * Math.sqrt(1 - z * z);
-      const d = s.x - s.to, c = (s.v + a * d) / b, e = Math.exp(-a * t), co = Math.cos(b * t), si = Math.sin(b * t);
+      const t = (now - s.t) / 1000, z = this.zeta, w = s.w, d = s.x - s.to;
+      if (z >= 1) {
+        // Factor out the slow exponential. At critical damping the roots coincide,
+        // and (1 - exp(-gap * t)) / gap tends to t.
+        const root = Math.sqrt(z - 1) * Math.sqrt(z + 1);
+        const slow = -w / (z + root), gap = 2 * w * root;
+        const slope = s.v - slow * d;
+        const offset = d + slope * (gap === 0 ? t : -Math.expm1(-gap * t) / gap);
+        const decay = Math.exp(slow * t);
+        return { x: s.to + decay * offset, v: decay * (slow * offset + slope * Math.exp(-gap * t)) };
+      }
+      const a = z * w, b = w * Math.sqrt(1 - z * z);
+      const c = (s.v + a * d) / b, e = Math.exp(-a * t), co = Math.cos(b * t), si = Math.sin(b * t);
       return { x: s.to + e * (d * co + c * si), v: e * ((-a * d + b * c) * co + (-a * c - b * d) * si) };
     }
     values() { const now = performance.now(); return Object.fromEntries(Object.entries(this.s).map(([k, s]) => [k, this.sample(s, now).x])); }
