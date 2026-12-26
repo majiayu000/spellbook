@@ -130,3 +130,18 @@ def test_tolerance_override_does_not_hide_invalid_input(tmp_path, file_value, cl
     assert result.returncode == 2
     assert not result.stdout
     assert "tolerance" in result.stderr
+
+
+@pytest.mark.parametrize(("content", "key"), [
+    ('{"canonical":{"value":100},"alternate":{"value":200},"rows":[],'
+     '"tolerance":0,"tolerance":100}', "tolerance"),
+    ('{"canonical":{"value":100,"value":200},"alternate":{"value":200},"rows":[]}', "value"),
+    (r'{"canonical":{"value":100},"alternate":{"value":200},"rows":['
+     r'{"cause":"refunds","evidence":"ledger","amount":10,"\u0061mount":100}]}', "amount"),
+])
+def test_duplicate_json_fields_do_not_produce_balance_results(tmp_path, content, key):
+    result = run(tmp_path, content)
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert f"duplicate field {key!r}" in result.stderr
+    assert "Traceback" not in result.stderr

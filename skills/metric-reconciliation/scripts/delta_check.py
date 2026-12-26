@@ -42,10 +42,20 @@ def tolerance_value(value: object, label: str) -> Decimal:
     return parsed
 
 
+def unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate field {key!r}")
+        result[key] = value
+    return result
+
+
 def load(path: Path) -> dict:
     try:
         # Keep the decimal digits as written instead of rounding through float.
-        data = json.loads(path.read_text(encoding="utf-8"), parse_float=Decimal)
+        data = json.loads(path.read_text(encoding="utf-8"), parse_float=Decimal,
+                          object_pairs_hook=unique_object)
     except OSError as exc:
         raise InputError(f"cannot read {path}: {exc.strerror}") from exc
     except ValueError as exc:
