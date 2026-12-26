@@ -29,6 +29,18 @@ def _save_db(db: dict):
         json.dump(db, f, ensure_ascii=False, indent=2)
 
 
+def _analysis_list_error(feed: dict):
+    """Validate the fields flattened into the tag and element counters."""
+    analysis = feed.get("analysis", {})
+    if not isinstance(analysis, dict):
+        return "analysis 必须是对象"
+    for key in ("tags_used", "key_elements"):
+        values = analysis.get(key, [])
+        if not isinstance(values, list) or not all(isinstance(item, str) for item in values):
+            return f"analysis.{key} 必须是字符串数组"
+    return None
+
+
 def add(feed_json: str):
     """添加一条笔记到数据库，输入为 JSON 字符串"""
     feed = json.loads(feed_json)
@@ -49,6 +61,11 @@ def add(feed_json: str):
         if key in feed and (type(feed[key]) is not int or feed[key] < 0):
             print(json.dumps({"success": False, "error": f"{key} 必须是非负整数"}))
             sys.exit(1)
+
+    error = _analysis_list_error(feed)
+    if error:
+        print(json.dumps({"success": False, "error": error}))
+        sys.exit(1)
 
     db = _load_db()
 
@@ -119,6 +136,15 @@ def analyze():
     if not feeds:
         print(json.dumps({"error": "数据库为空"}))
         return
+
+    # Older versions could store strings (counted character by character) or
+    # nested objects (which abort Counter). Identify the record without
+    # publishing partial analytics or changing the database.
+    for feed in feeds:
+        error = _analysis_list_error(feed)
+        if error:
+            print(json.dumps({"error": error, "feed_id": feed.get("feed_id")}))
+            sys.exit(1)
 
     total = len(feeds)
     likes_list = [f.get("likes", 0) for f in feeds]
