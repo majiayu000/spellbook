@@ -45,8 +45,56 @@ if (next || !spring.settled() || !(Math.abs(last + 2) <= 0.01)) throw Error('did
 """
 
 
+REDUCED_MOTION_PROBE = r"""
+const source = require('node:fs').readFileSync(process.argv[1], 'utf8');
+const assert = require('node:assert/strict');
+const media = { matches: false };
+let now = 0, next = null, last;
+const win = { matchMedia: () => media };
+new Function('window', 'performance', 'requestAnimationFrame', 'cancelAnimationFrame', source)(
+  win, { now: () => now }, cb => { next = cb; return 1; }, () => { next = null; }
+);
+const spring = new win.FormMotion.Motion({x: 0, y: 0}, v => { last = v; });
+const frame = () => {
+  now += 16;
+  const cb = next; next = null;
+  assert.ok(cb, 'expected a queued animation frame');
+  cb();
+};
+spring.set({x: 100, y: 50});
+frame();
+assert.ok(last.x > 0 && last.x < 100);
+media.matches = true;
+frame();
+assert.deepEqual(last, {x: 100, y: 50});
+assert.equal(next, null, 'no continuation under reduced motion');
+assert.ok(Object.values(spring.velocities()).every(v => v === 0));
+
+media.matches = false;
+now += 16;
+assert.deepEqual(spring.values(), last, 'previous motion must not restart');
+spring.set({x: 0, y: 0});
+frame();
+assert.ok(last.x > 0 && last.x < 100, 'a new normal transition animates');
+
+// Even a partial retarget before the next frame must park the other active value.
+media.matches = true;
+spring.set({y: 25});
+assert.deepEqual(last, {x: 0, y: 25});
+frame();  // previously queued when normal motion was allowed
+assert.equal(next, null);
+"""
+
+
 @unittest.skipUnless(shutil.which("node"), "needs Node to exercise the shipped JavaScript")
 class FormMotionDampingTests(unittest.TestCase):
+    def test_enabling_reduced_motion_finishes_active_springs(self):
+        result = subprocess.run(
+            ["node", "-e", REDUCED_MOTION_PROBE, str(MOTION)],
+            capture_output=True, text=True, timeout=10,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_position_velocity_and_settling(self):
         for zeta in (0.84, 1.0, 1.0000000000000002, 1.25):
             with self.subTest(zeta=zeta):
