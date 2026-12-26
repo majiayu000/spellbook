@@ -667,6 +667,7 @@ uninstall() {
 
     if target_includes_codex; then
         uninstall_from_skills_dir "$CODEX_SKILLS_DIR"
+        prune_legacy_codex_skills
     fi
 
     if [ "$TARGET" = "all" ]; then

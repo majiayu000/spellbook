@@ -161,3 +161,44 @@ def test_file_skill_update_keeps_user_files_and_replaces_only_owned_entry(tmp_pa
     assert (target / "SKILL.md").resolve() == source
     assert (target / "notes.txt").read_text() == "keep this"
     assert "Installed 1 skills" in result.stdout
+
+
+@pytest.mark.parametrize("target", ["claude", "codex", "all"])
+def test_uninstall_respects_target_across_current_and_legacy_codex_dirs(
+    tmp_path: Path, target: str
+) -> None:
+    source = tmp_path / ".spellbook" / "skills" / "demo"
+    source.mkdir(parents=True)
+    (source / "SKILL.md").write_text("managed")
+    claude = tmp_path / ".claude" / "skills"
+    current = tmp_path / ".agents" / "skills"
+    codex_home = tmp_path / "custom-codex"
+    legacy = codex_home / "skills"
+    for runtime in (claude, current, legacy):
+        runtime.mkdir(parents=True)
+        (runtime / "demo").symlink_to(source, target_is_directory=True)
+
+    # Keep personal files next to a dangling managed entry from the retired checkout.
+    wrapper = legacy / "retired"
+    wrapper.mkdir()
+    (wrapper / "SKILL.md").symlink_to(tmp_path / ".claude-arsenal" / "skills" / "retired.SKILL.md")
+    (wrapper / "notes.txt").write_text("keep")
+    personal = tmp_path / "personal"
+    personal.mkdir()
+    (legacy / "personal").symlink_to(personal, target_is_directory=True)
+
+    env = {**os.environ, "HOME": str(tmp_path), "CODEX_HOME": str(codex_home)}
+    env.pop("CODEX_SKILLS_DIR", None)
+    result = subprocess.run(
+        ["bash", str(ROOT / "install.sh"), "--target", target, "--uninstall"],
+        env=env, capture_output=True, text=True, check=False,
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (claude / "demo").is_symlink() == (target == "codex")
+    for link in (current / "demo", legacy / "demo", wrapper / "SKILL.md"):
+        assert link.is_symlink() == (target == "claude"), link
+    assert (wrapper / "notes.txt").read_text() == "keep"
+    assert (legacy / "personal").is_symlink()
+    assert (legacy / "personal").resolve() == personal
+    assert source.exists() == (target != "all")
