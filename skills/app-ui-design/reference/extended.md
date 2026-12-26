@@ -297,11 +297,11 @@ Moved content starts at: `## Accessibility Checklist`.
 
 ## See Also
 
-- [reference/ios-guidelines.md](reference/ios-guidelines.md) — iOS Human Interface Guidelines summary
-- [reference/material-design.md](reference/material-design.md) — Material Design 3 summary
-- [reference/accessibility.md](reference/accessibility.md) — WCAG 2.2 mobile checklist
-- [reference/color-theory.md](reference/color-theory.md) — Color selection and contrast
-- [templates/design-system-template.md](templates/design-system-template.md) — Design system starter
+- [reference/ios-guidelines.md](ios-guidelines.md) — iOS Human Interface Guidelines summary
+- [reference/material-design.md](material-design.md) — Material Design 3 summary
+- [reference/accessibility.md](accessibility.md) — WCAG 2.2 mobile checklist
+- [reference/color-theory.md](color-theory.md) — Color selection and contrast
+- [templates/design-system-template.md](../templates/design-system-template.md) — Design system starter
 
 ---
 
