@@ -35,6 +35,13 @@ def number(value: object, label: str) -> Decimal:
     return parsed
 
 
+def tolerance_value(value: object, label: str) -> Decimal:
+    parsed = number(value, label)
+    if parsed < 0:
+        raise InputError(f"{label} must not be negative")
+    return parsed
+
+
 def load(path: Path) -> dict:
     try:
         # Keep the decimal digits as written instead of rounding through float.
@@ -61,12 +68,12 @@ def display_amount(value: Decimal) -> str:
     return cents if Decimal(cents) == value else str(value)
 
 
-def check(data: dict, tolerance: Decimal) -> int:
+def check(data: dict, tolerance_override: str | Decimal | None) -> int:
     gap = side(data, "alternate") - side(data, "canonical")
-    if "tolerance" in data:
-        tolerance = number(data["tolerance"], "tolerance")
-    if tolerance < 0:
-        raise InputError("tolerance must not be negative")
+    # Validate the file even when the caller overrides its threshold.
+    tolerance = tolerance_value(data.get("tolerance", "0.01"), "tolerance")
+    if tolerance_override is not None:
+        tolerance = tolerance_value(tolerance_override, "--tolerance")
 
     rows = data.get("rows")
     if not isinstance(rows, list):
@@ -111,12 +118,12 @@ def check(data: dict, tolerance: Decimal) -> int:
 def main(argv: list[str]) -> int:
     args = list(argv)
     try:
-        tolerance = Decimal("0.01")
+        tolerance = None
         if "--tolerance" in args:
             i = args.index("--tolerance")
             if i + 1 >= len(args):
                 raise InputError("--tolerance needs a number")
-            tolerance = number(args[i + 1], "--tolerance")
+            tolerance = args[i + 1]
             del args[i:i + 2]
         if len(args) != 1:
             raise InputError("usage: delta_check.py reconciliation.json [--tolerance 0.01]")

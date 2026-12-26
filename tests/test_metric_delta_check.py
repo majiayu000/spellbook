@@ -112,3 +112,21 @@ def test_display_preserves_default_tolerance_boundary_and_cents_style(tmp_path):
     assert "gap        = 100.00" in at.stdout
     assert "explained  = 99.99" in at.stdout
     assert "residual   = 0.01 (tolerance 0.01)" in at.stdout
+
+
+@pytest.mark.parametrize(("file_value", "cli_value", "code"), [
+    (1, "0", 1),   # An explicit zero tightens a previously permissive report.
+    (0, "0.5", 0),  # Loosen a strict report exactly to the inclusive boundary.
+])
+def test_cli_tolerance_overrides_file(tmp_path, file_value, cli_value, code):
+    result = run(tmp_path, report(row(99.5), tolerance=file_value), "--tolerance", cli_value)
+    assert result.returncode == code, result.stdout + result.stderr
+    assert f"residual   = 0.50 (tolerance {cli_value})" in result.stdout
+
+
+@pytest.mark.parametrize(("file_value", "cli_value"), [(1, "-1"), (-1, "1"), ("invalid", "1")])
+def test_tolerance_override_does_not_hide_invalid_input(tmp_path, file_value, cli_value):
+    result = run(tmp_path, report(row(100), tolerance=file_value), "--tolerance", cli_value)
+    assert result.returncode == 2
+    assert not result.stdout
+    assert "tolerance" in result.stderr
