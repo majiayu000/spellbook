@@ -32,6 +32,9 @@ of a gap than later ones.
 }
 ```
 
+Each field name must occur only once within a JSON object. The checker rejects duplicate
+fields rather than guessing which value to use.
+
 Fields per row: `cause` (short slug), `amount` (signed number in the metric's unit),
 `evidence` (one line naming the source and filter), `open` (optional boolean, default false).
 The tool checks `sum(rows.amount) == alternate.value - canonical.value` within
