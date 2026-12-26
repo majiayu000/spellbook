@@ -25,9 +25,11 @@ def main():
     # Filter by committer time without stopping at an old tip: its parents
     # can still be in the window after a clock change or history rewrite.
     since = f'--since-as-filter={a.since}'
-    raw = git(a.repo, 'log', '--branches', '--remotes', '--tags', 'HEAD', since, f'--until={a.until}', '--topo-order', '--reverse',
+    raw = git(a.repo, 'log', '--branches', '--remotes', '--tags', 'HEAD', since, f'--until={a.until}', '--topo-order', '--reverse', '-z',
               '--format=%H%x09%P%x09%ct%x09%s')
-    rows = [l.split('\t', 3) for l in raw.splitlines() if l.strip()]
+    # Commit subjects can contain Unicode line separators. Only Git's NUL
+    # terminator marks a new record; tabs after the third field are subject text.
+    rows = [record.split('\t', 3) for record in raw.split('\0') if record]
     if not rows:
         sys.exit(f'no commits between {a.since} and {a.until}')
     # Topo order groups branches. Select by committer time, breaking ties by
