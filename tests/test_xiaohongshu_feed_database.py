@@ -69,6 +69,51 @@ class FeedDatabaseCountsTests(unittest.TestCase):
         self.assertEqual(json.loads(self.cli("delete", "001").stdout)["deleted"], 1)
         self.assertEqual(json.loads(self.cli("get", "1").stdout)["title"], "second")
 
+    def test_invalid_labels_do_not_create_database(self):
+        result = self.add(analysis={"key_elements": "代码示例"})
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("key_elements", json.loads(result.stdout)["error"])
+        self.assertFalse(self.db.exists())
+
+    def test_rejected_analysis_labels_leave_saved_feed_unchanged(self):
+        analysis = {"tags_used": ["AI编程", "设计"], "key_elements": ["降噪", "代码示例"]}
+        self.assertEqual(self.add(analysis=analysis).returncode, 0)
+        before = self.db.read_bytes()
+        for fields, name in (({"tags_used": "AI编程"}, "tags_used"),
+                             ({"key_elements": [["nested"]]}, "key_elements"),
+                             ({"tags_used": {"tag": 1}}, "tags_used"),
+                             ({"key_elements": None}, "key_elements"),
+                             (None, "analysis")):
+            with self.subTest(fields=fields):
+                result = self.add(analysis=fields)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                error = json.loads(result.stdout)
+                self.assertFalse(error["success"])
+                self.assertIn(name, error["error"])
+                self.assertEqual(self.db.read_bytes(), before)
+        second = self.add(feed_id="second", analysis={"tags_used": ["AI编程"], "key_elements": []})
+        self.assertEqual(second.returncode, 0, second.stderr)
+        result = self.cli("analyze")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["top_tags"], {"AI编程": 2, "设计": 1})
+        self.assertEqual(report["top_elements"], {"降噪": 1, "代码示例": 1})
+
+    def test_legacy_invalid_labels_do_not_produce_partial_insights(self):
+        self.db.parent.mkdir()
+        self.db.write_text(json.dumps({"feeds": [
+            {"feed_id": "old", "title": "sample", "analysis": {"tags_used": "AI编程"}},
+        ]}), encoding="utf-8")
+        before = self.db.read_bytes()
+        result = self.cli("analyze")
+        self.assertEqual(result.returncode, 1)
+        error = json.loads(result.stdout)
+        self.assertEqual(error["feed_id"], "old")
+        self.assertIn("tags_used", error["error"])
+        self.assertNotIn("top_tags", error)
+        self.assertFalse(self.db.with_name("summary.md").exists())
+        self.assertEqual(self.db.read_bytes(), before)
+
     def test_counts_remain_optional(self):
         result = self.add()
         self.assertEqual(result.returncode, 0, result.stderr)
