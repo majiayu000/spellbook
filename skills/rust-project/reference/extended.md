@@ -80,6 +80,6 @@ db-fresh:
 
 ## See Also
 
-- [reference/architecture.md](reference/architecture.md) — Workspace and module patterns
-- [reference/tech-stack.md](reference/tech-stack.md) — Crate comparisons
-- [reference/patterns.md](reference/patterns.md) — Builder, Newtype, Error patterns
+- [reference/architecture.md](architecture.md) — Workspace and module patterns
+- [reference/tech-stack.md](tech-stack.md) — Crate comparisons
+- [reference/patterns.md](patterns.md) — Builder, Newtype, Error patterns

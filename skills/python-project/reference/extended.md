@@ -131,6 +131,6 @@ upgrade:
 
 ## See Also
 
-- [reference/architecture.md](reference/architecture.md) — Project structure patterns
-- [reference/tech-stack.md](reference/tech-stack.md) — Tool comparisons
-- [reference/patterns.md](reference/patterns.md) — Python design patterns
+- [reference/architecture.md](architecture.md) — Project structure patterns
+- [reference/tech-stack.md](tech-stack.md) — Tool comparisons
+- [reference/patterns.md](patterns.md) — Python design patterns

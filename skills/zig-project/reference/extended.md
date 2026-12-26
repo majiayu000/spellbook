@@ -34,6 +34,6 @@ Moved content starts at: `## Checklist`.
 
 ## See Also
 
-- [reference/architecture.md](reference/architecture.md) — Project structure patterns
-- [reference/tech-stack.md](reference/tech-stack.md) — Libraries and tools
-- [reference/patterns.md](reference/patterns.md) — Zig idioms and patterns
+- [reference/architecture.md](architecture.md) — Project structure patterns
+- [reference/tech-stack.md](tech-stack.md) — Libraries and tools
+- [reference/patterns.md](patterns.md) — Zig idioms and patterns

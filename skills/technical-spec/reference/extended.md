@@ -40,12 +40,12 @@ Moved content starts at: `## Quick Reference Card`.
 
 ## See Also
 
-- [reference/design-doc.md](reference/design-doc.md) — Technical design document guide
-- [reference/adr.md](reference/adr.md) — Architecture Decision Records
-- [reference/c4-model.md](reference/c4-model.md) — C4 architecture diagrams
-- [reference/tech-selection.md](reference/tech-selection.md) — Technology evaluation matrix
-- [templates/design-doc-template.md](templates/design-doc-template.md) — TDD template
-- [templates/adr-template.md](templates/adr-template.md) — ADR template
+- [reference/design-doc.md](design-doc.md) — Technical design document guide
+- [reference/adr.md](adr.md) — Architecture Decision Records
+- [reference/c4-model.md](c4-model.md) — C4 architecture diagrams
+- [reference/tech-selection.md](tech-selection.md) — Technology evaluation matrix
+- [templates/design-doc-template.md](../templates/design-doc-template.md) — TDD template
+- [templates/adr-template.md](../templates/adr-template.md) — ADR template
 
 ---
 
