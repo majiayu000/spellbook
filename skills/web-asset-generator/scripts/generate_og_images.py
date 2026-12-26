@@ -7,7 +7,7 @@ import argparse
 from pathlib import Path
 import sys
 
-from PIL import Image, ImageColor, ImageDraw, ImageFont
+from PIL import Image, ImageColor, ImageDraw, ImageFont, ImageOps
 
 
 OUTPUTS = {
@@ -41,7 +41,8 @@ def load_og_font(size: int, bold: bool = False) -> ImageFont.ImageFont:
 
 
 def fit_logo(path: Path, max_size: tuple[int, int]) -> Image.Image:
-    image = Image.open(path).convert("RGBA")
+    with Image.open(path) as source:
+        image = ImageOps.exif_transpose(source).convert("RGBA")
     image.thumbnail(max_size, Image.Resampling.LANCZOS)
     return image
 

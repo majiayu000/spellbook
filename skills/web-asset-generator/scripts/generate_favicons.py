@@ -7,7 +7,7 @@ import argparse
 from pathlib import Path
 import sys
 
-from PIL import Image, ImageColor, ImageDraw, ImageFont
+from PIL import Image, ImageColor, ImageDraw, ImageFont, ImageOps
 
 
 FAVICON_SIZES = {
@@ -293,7 +293,8 @@ def main() -> int:
         else:
             if len(args.paths) < 2:
                 raise ValueError("usage: generate_favicons.py <source_image> <output_dir> [icon_type]")
-            source_image = Image.open(args.paths[0])
+            with Image.open(args.paths[0]) as image:
+                source_image = ImageOps.exif_transpose(image)
             output_dir = Path(args.paths[1])
             icon_type = args.paths[2] if len(args.paths) > 2 else "all"
             written = generate_icons(output_dir, icon_type, source_image, None, None, (0, 0, 0, 0), (17, 24, 39, 255))
