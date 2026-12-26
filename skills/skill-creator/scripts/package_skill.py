@@ -145,7 +145,11 @@ def package_skill(skill_path, output_dir=None):
 
         skill_filename = safe_paths.safe_output_path(output_path, f"{skill_name}.skill")
         package_entries = collect_package_entries(skill_path)
-        with zipfile.ZipFile(skill_filename, 'w', zipfile.ZIP_DEFLATED) as zipf:
+        # Reproducible source trees can have Unix-epoch mtimes. ZIP's
+        # DOS timestamp starts in 1980; clamp only unrepresentable dates.
+        with zipfile.ZipFile(
+            skill_filename, 'w', zipfile.ZIP_DEFLATED, strict_timestamps=False
+        ) as zipf:
             for file_path, arcname in package_entries:
                 # A repeat build inside the skill tree discovers its previous output.
                 if file_path == skill_filename:
