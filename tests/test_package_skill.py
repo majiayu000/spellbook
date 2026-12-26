@@ -1,5 +1,6 @@
 import io
 import importlib.util
+import subprocess
 import sys
 import types
 import unittest
@@ -74,6 +75,25 @@ class PackageSkillTests(unittest.TestCase):
                     sorted(archive.namelist()),
                     ["safe-skill/SKILL.md", "safe-skill/references/notes.md"],
                 )
+
+    def test_repack_inside_source_does_not_include_its_own_output(self):
+        for args in ([], ["dist"]):
+            with self.subTest(output=args), TemporaryDirectory() as temp_dir:
+                skill = self.make_skill(Path(temp_dir))
+                asset = skill / "references" / "safe-skill.skill"
+                asset.parent.mkdir()
+                archive = skill.joinpath(*args, "safe-skill.skill")
+                for content in (b"first version", b"revised version"):
+                    asset.write_bytes(content)
+                    subprocess.run(
+                        [sys.executable, str(PACKAGE_SKILL_SCRIPT), ".", *args],
+                        cwd=skill, check=True, capture_output=True, timeout=10,
+                    )
+                    with zipfile.ZipFile(archive) as package:
+                        self.assertCountEqual(package.namelist(), [
+                            "safe-skill/SKILL.md", "safe-skill/references/safe-skill.skill",
+                        ])
+                        self.assertEqual(package.read("safe-skill/references/safe-skill.skill"), content)
 
     def test_rejects_symlink_to_file_outside_skill(self):
         with TemporaryDirectory() as temp_dir:
