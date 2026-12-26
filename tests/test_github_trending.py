@@ -75,3 +75,31 @@ def test_developer_login_comes_from_profile_link():
     assert item["name"] == "Example Dev"
     assert item["url"] == "https://github.com/example-dev"
     assert item["popular_repository"] == "widget"
+
+
+def test_cli_reads_counts_only_from_the_ranked_repository(monkeypatch, capsys):
+    import json
+    import sys
+
+    html = """
+    <article class="Box-row">
+      <h2><a href="/stargazers-lab/forks">stargazers-lab / forks</a></h2>
+      <a href="/other/project/stargazers">999</a>
+      <a href="/other/project/forks">888</a>
+      <a href="/stargazers-lab/forks/stargazers">1,234</a>
+      <a href="/stargazers-lab/forks/forks?period=2y">56</a>
+      <span class="d-inline-block float-sm-right">7 stars today</span>
+    </article>
+    <article class="Box-row">
+      <h2><a href="/demo/tool">demo / tool</a></h2>
+      <a href="/other/project/stargazers">123</a>
+      <a href="/other/project/forks">456</a>
+    </article>
+    """
+    monkeypatch.setattr(trending, "fetch_html", lambda url: html)
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), "--limit", "2"])
+    trending.main()
+
+    first, second = json.loads(capsys.readouterr().out)["items"]
+    assert (first["stars"], first["forks"], first["period_stars"]) == (1234, 56, 7)
+    assert (second["stars"], second["forks"]) == (0, 0)
