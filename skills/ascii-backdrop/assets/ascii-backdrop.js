@@ -961,6 +961,11 @@
   // trigger: 'load' | 'hover' | 'view' | 'manual'. Returns { play, destroy }.
   function scramble(el, { trigger = 'load', duration = 900, stagger = 28, chars = SCRAMBLE_CHARS, seed = 1 } = {}) {
     const final = el.textContent;
+    // Stagger visible characters, not UTF-16 code units. Split once, outside the frame loop.
+    const segmenter = typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
+      ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
+    const split = (s) => segmenter ? Array.from(segmenter.segment(s), part => part.segment) : Array.from(s);
+    const letters = split(final), noise = split(chars);
     let raf = 0;
     function play() {
       cancelAnimationFrame(raf);
@@ -969,10 +974,10 @@
       const step = (now) => {
         const e = now - t0;
         let out = '', done = true;
-        for (let i = 0; i < final.length; i++) {
+        for (let i = 0; i < letters.length; i++) {
           const settle = i * stagger + duration * (0.4 + 0.6 * hash(i, seed, 3));
-          if (e >= settle || final[i] === ' ') out += final[i];
-          else { done = false; out += chars[Math.floor(hash(i, Math.floor(e / 50), seed) * chars.length)]; }
+          if (e >= settle || letters[i] === ' ') out += letters[i];
+          else { done = false; out += noise[Math.floor(hash(i, Math.floor(e / 50), seed) * noise.length)]; }
         }
         el.textContent = out;
         if (!done) raf = requestAnimationFrame(step);
