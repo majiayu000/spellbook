@@ -51,6 +51,21 @@ class BenchmarkWorkspaceTests(unittest.TestCase):
         self.assertIn("| Tokens | 12 ± 0 | 20 ± 0 | -8 |",
                       (self.root / "benchmark.md").read_text(encoding="utf-8"))
 
+    def test_numbered_runs_in_shared_directories_are_not_benchmark_arms(self):
+        for legacy in (False, True):
+            with self.subTest(legacy=legacy):
+                case = (self.root / "runs" if legacy else self.root) / "eval-4"
+                for config, passed, tokens in (("with_skill", 1, 12), ("without_skill", 0, 20),
+                                               ("inputs", 0, 1000), ("outputs", 0, 1000)):
+                    self.grade(case / config / "run-1", passed, tokens)
+
+                report = self.report()
+                self.assertEqual([r["configuration"] for r in report["runs"]],
+                                 ["with_skill", "without_skill"])
+                self.assertEqual(report["run_summary"]["delta"]["pass_rate"], "+1.00")
+                self.assertIn("| Tokens | 12 ± 0 | 20 ± 0 | -8 |",
+                              (self.root / "benchmark.md").read_text(encoding="utf-8"))
+
     def test_descriptive_case_uses_its_metadata_in_the_legacy_root(self):
         case = self.root / "runs" / "format-table"
         self.grade(case / "old_skill", 0, 4)

@@ -142,16 +142,17 @@ def load_run_results(benchmark_dir: Path) -> dict:
 
         # Discover config directories dynamically rather than hardcoding names
         for config_dir in sorted(eval_dir.iterdir()):
-            if not config_dir.is_dir():
+            # Shared fixtures and artifacts are not configurations, even when
+            # they happen to contain numbered, graded run directories.
+            if config_dir.name in {"inputs", "outputs"} or not config_dir.is_dir():
                 continue
-            # Skip non-config directories (inputs, outputs, etc.)
             run_dirs = sorted(path for path in config_dir.glob("run-*")
                               if path.is_dir() and re.fullmatch(r"run-\d+", path.name))
             # The documented one-run workflow writes outputs and grading directly
             # in the configuration. Numbered repeats own their grades and take
             # precedence over any stale configuration-level evidence.
-            if (not run_dirs and config_dir.name not in {"inputs", "outputs"}
-                    and (config_dir / "outputs").is_dir() and (config_dir / "grading.json").is_file()):
+            if (not run_dirs and (config_dir / "outputs").is_dir()
+                    and (config_dir / "grading.json").is_file()):
                 run_dirs = [config_dir]
             if not run_dirs:
                 continue
