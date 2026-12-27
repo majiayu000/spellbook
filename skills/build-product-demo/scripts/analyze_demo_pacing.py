@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -36,21 +37,28 @@ def validate_noise_level(value: str) -> str:
     return value
 
 
+def finite_float(value: str) -> float:
+    number = float(value)
+    if not math.isfinite(number):
+        raise argparse.ArgumentTypeError("expected a finite number")
+    return number
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("media", type=Path)
     parser.add_argument("--plan", type=Path, help="Validated beat plan containing hold intervals.")
     parser.add_argument("--silence-noise", type=validate_noise_level, default="-35dB")
-    parser.add_argument("--silence-min-duration", type=float, default=0.45)
+    parser.add_argument("--silence-min-duration", type=finite_float, default=0.45)
     # Terminal and code demos often change only a small text region. A more
     # sensitive default keeps those real interactions from being mistaken for
     # a frozen full-screen slide while still catching long static holds.
     parser.add_argument("--freeze-noise", type=validate_noise_level, default="-50dB")
-    parser.add_argument("--freeze-min-duration", type=float, default=1.0)
-    parser.add_argument("--max-silence-ratio", type=float, default=0.18)
-    parser.add_argument("--max-silence-segment", type=float, default=1.75)
-    parser.add_argument("--max-low-motion-ratio", type=float, default=0.40)
-    parser.add_argument("--max-low-motion-segment", type=float, default=4.0)
+    parser.add_argument("--freeze-min-duration", type=finite_float, default=1.0)
+    parser.add_argument("--max-silence-ratio", type=finite_float, default=0.18)
+    parser.add_argument("--max-silence-segment", type=finite_float, default=1.75)
+    parser.add_argument("--max-low-motion-ratio", type=finite_float, default=0.40)
+    parser.add_argument("--max-low-motion-segment", type=finite_float, default=4.0)
     parser.add_argument("--json-out", type=Path)
     return parser.parse_args()
 
