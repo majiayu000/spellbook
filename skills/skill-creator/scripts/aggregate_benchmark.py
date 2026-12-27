@@ -83,6 +83,31 @@ def _duration(value):
     return value if type(value) in (int, float) and 0 <= value <= sys.float_info.max else None
 
 
+def _execution_counts(run_dir: Path, grading_metrics) -> dict:
+    """Prefer measured grading counts; fill each gap from the executor's metrics."""
+    fields = {"tool_calls": "total_tool_calls", "errors": "errors_encountered"}
+    if not isinstance(grading_metrics, dict):
+        grading_metrics = {}
+    counts = {key: _count(grading_metrics.get(field)) for key, field in fields.items()}
+    if all(value is not None for value in counts.values()):
+        return counts
+
+    path = run_dir / "outputs" / "metrics.json"
+    try:
+        with path.open(encoding="utf-8") as f:
+            metrics = json.load(f)
+    except FileNotFoundError:
+        return counts
+    except (OSError, ValueError) as exc:
+        print(f"Warning: cannot read executor metrics from {path}: {exc}")
+        return counts
+    if isinstance(metrics, dict):
+        for key, field in fields.items():
+            if counts[key] is None:
+                counts[key] = _count(metrics.get(field))
+    return counts
+
+
 def load_run_results(benchmark_dir: Path) -> dict:
     """
     Load all run results from a benchmark directory.
@@ -182,10 +207,7 @@ def load_run_results(benchmark_dir: Path) -> dict:
                     except json.JSONDecodeError as e:
                         print(f"Warning: Invalid JSON in {timing_file}: {e}")
 
-                # Extract metrics if available
-                metrics = grading.get("execution_metrics", {})
-                result["tool_calls"] = metrics.get("total_tool_calls", 0)
-                result["errors"] = metrics.get("errors_encountered", 0)
+                result.update(_execution_counts(run_dir, grading.get("execution_metrics")))
 
                 # Extract expectations — viewer requires fields: text, passed, evidence
                 raw_expectations = grading.get("expectations", [])
@@ -307,8 +329,8 @@ def generate_benchmark(benchmark_dir: Path, skill_name: str = "", skill_path: st
                     "total": result["total"],
                     "time_seconds": result["time_seconds"],
                     "tokens": result.get("tokens"),
-                    "tool_calls": result.get("tool_calls", 0),
-                    "errors": result.get("errors", 0)
+                    "tool_calls": result["tool_calls"],
+                    "errors": result["errors"]
                 },
                 "expectations": result["expectations"],
                 "notes": result["notes"]

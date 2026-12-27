@@ -42,6 +42,45 @@ class BenchmarkTokenTests(unittest.TestCase):
             (run / "timing.json").write_text(json.dumps(timing), encoding="utf-8")
         return run
 
+    def test_cli_recovers_execution_counts_independently_and_preserves_zero(self):
+        # The executor's own artifact is authoritative only for missing counts.
+        examples = [
+            ({}, {"total_tool_calls": 18, "errors_encountered": 2}, (18, 2)),
+            ({"total_tool_calls": 0}, {"total_tool_calls": 18, "errors_encountered": 2}, (0, 2)),
+            ({"errors_encountered": 0}, {"total_tool_calls": 18, "errors_encountered": 2}, (18, 0)),
+            (None, {"total_tool_calls": 0, "errors_encountered": 0}, (0, 0)),
+            ({"total_tool_calls": 5, "errors_encountered": 1}, None, (5, 1)),
+            ({"total_tool_calls": False, "errors_encountered": -1},
+             {"total_tool_calls": 3, "errors_encountered": 1}, (3, 1)),
+            ({}, {"total_tool_calls": 2**53, "errors_encountered": 0.5}, (None, None)),
+            ({}, None, (None, None)),
+            ({}, ["not a metrics object"], (None, None)),
+        ]
+        for index, (grading_metrics, executor, _) in enumerate(examples, 1):
+            run = self.write_run(number=index)
+            path = run / "grading.json"
+            grading = json.loads(path.read_text(encoding="utf-8"))
+            grading["execution_metrics"] = grading_metrics
+            path.write_text(json.dumps(grading), encoding="utf-8")
+            if executor is not None:
+                (run / "outputs").mkdir()
+                (run / "outputs" / "metrics.json").write_text(json.dumps(executor), encoding="utf-8")
+
+        subprocess.run([sys.executable, str(SCRIPT), str(self.root)], check=True,
+                       capture_output=True, text=True)
+        report = json.loads((self.root / "benchmark.json").read_text(encoding="utf-8"))
+        actual = [(r["result"]["tool_calls"], r["result"]["errors"]) for r in report["runs"]]
+        self.assertEqual(actual, [expected for _, _, expected in examples])
+
+    def test_unreadable_executor_json_keeps_known_count_and_grade(self):
+        run = self.write_run()
+        (run / "outputs").mkdir()
+        (run / "outputs" / "metrics.json").write_bytes(b"invalid JSON")
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            result = self.benchmark()["runs"][0]["result"]
+        self.assertIn("cannot read executor metrics", output.getvalue())
+        self.assertEqual((result["tool_calls"], result["errors"], result["pass_rate"]), (2, None, 1))
+
     def test_cli_ignores_backup_run_directories(self):
         self.write_run(timing={"total_tokens": 10})
         self.write_run(number="1-copy", timing={"total_tokens": 500})
