@@ -2,7 +2,7 @@
 
 This pilot compares one request with the same request plus a short checklist or the full text of one skill. It measures task outcomes separately from installation, triggering and visual preference. The [protocol](protocol.md) defines the checks before reviewing outputs. [Inputs](cases.json) cover five skills in seven cases.
 
-[Read the first pilot and inspect its frozen outputs](pilot-2026-12-12.md).
+[Read the first pilot and inspect its frozen outputs](pilot-2026-12-12.md). [Compare the new web inputs, independent votes and isolated tool runs](repeat-2026-12-27.md).
 
 ## Reproduce one comparison
 
