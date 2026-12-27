@@ -302,7 +302,12 @@ Output from Benchmark mode. Located at `benchmarks/<timestamp>/benchmark.json`.
   - `eval_name`: Human-readable eval name (used as section header in the viewer)
   - `configuration`: Must be `"with_skill"` or `"without_skill"` (the viewer uses this exact string for grouping and color coding)
   - `run_number`: Integer run number (1, 2, 3...)
-  - `result`: Nested object with `pass_rate`, `passed`, `total`, `time_seconds`, `tokens`, `errors`
+  - `result`: Nested object with `pass_rate`, `passed`, `total`, `time_seconds`, `tokens`, `tool_calls`, `errors`
+    Tool calls and execution errors are independent measured counts. Prefer
+    valid `grading.json` execution metrics; fill a missing or invalid field
+    from the same run's `outputs/metrics.json`. If neither has a non-negative
+    whole number smaller than 2^53, that field is `null`. A measured zero is
+    preserved; an execution error does not imply the run crashed.
 - `run_summary`: Statistical aggregates per configuration
   - `with_skill` / `without_skill`: Each contains `pass_rate`, `time_seconds`, `tokens` objects with `mean` and `stddev` fields
   - `delta`: Difference strings like `"+0.50"`, `"+13.0"`, `"+1700"`.
