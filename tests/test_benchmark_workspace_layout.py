@@ -1,0 +1,81 @@
+"""CLI regressions for the single-run workspace documented by skill-creator."""
+
+import json
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+
+SCRIPT = (Path(__file__).resolve().parents[1]
+          / "skills/skill-creator/scripts/aggregate_benchmark.py")
+
+
+class BenchmarkWorkspaceTests(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+
+    def grade(self, run, passed, tokens):
+        (run / "outputs").mkdir(parents=True)
+        (run / "grading.json").write_text(json.dumps({
+            "summary": {"pass_rate": passed, "passed": passed, "total": 1},
+            "expectations": [{"text": "Format", "passed": bool(passed), "evidence": "fixture"}],
+        }), encoding="utf-8")
+        (run / "timing.json").write_text(json.dumps({"total_tokens": tokens}), encoding="utf-8")
+
+    def report(self):
+        subprocess.run([sys.executable, str(SCRIPT), str(self.root)], check=True,
+                       capture_output=True, text=True)
+        return json.loads((self.root / "benchmark.json").read_text(encoding="utf-8"))
+
+    def test_documented_single_runs_keep_grades_and_timing(self):
+        case = self.root / "eval-0"
+        self.grade(case / "with_skill", 1, 12)
+        self.grade(case / "without_skill", 0, 20)
+        # Shared inputs and outputs are never configurations.
+        self.grade(case / "inputs", 1, 1000)
+        self.grade(case / "outputs", 1, 1000)
+        (case / "scratch" / "outputs").mkdir(parents=True)
+
+        report = self.report()
+        runs = report["runs"]
+        self.assertEqual([(r["eval_id"], r["configuration"], r["run_number"],
+                           r["result"]["tokens"], r["expectations"][0]["passed"]) for r in runs],
+                         [(0, "with_skill", 1, 12, True), (0, "without_skill", 1, 20, False)])
+        self.assertEqual(set(report["run_summary"]), {"with_skill", "without_skill", "delta"})
+        self.assertEqual(report["metadata"]["runs_per_configuration"], 1)
+        self.assertEqual(report["run_summary"]["delta"]["pass_rate"], "+1.00")
+        self.assertIn("| Tokens | 12 ± 0 | 20 ± 0 | -8 |",
+                      (self.root / "benchmark.md").read_text(encoding="utf-8"))
+
+    def test_descriptive_case_uses_its_metadata_in_the_legacy_root(self):
+        case = self.root / "runs" / "format-table"
+        self.grade(case / "old_skill", 0, 4)
+        (case / "eval_metadata.json").write_text('{"eval_id": 7}', encoding="utf-8")
+        # A similarly shaped auxiliary directory lacks the case metadata.
+        self.grade(case.parent / "scratch" / "old_skill", 1, 300)
+        (case.parent / "eval-notes.json").write_text("{}", encoding="utf-8")
+
+        report = self.report()
+        self.assertEqual(report["metadata"]["evals_run"], [7])
+        self.assertEqual([(r["configuration"], r["result"]["tokens"]) for r in report["runs"]],
+                         [("old_skill", 4)])
+
+    def test_numbered_runs_never_borrow_or_double_count_shared_grades(self):
+        config = self.root / "eval-1" / "with_skill"
+        self.grade(config, 1, 1000)
+        self.grade(config / "run-3", 0, 5)
+        (config / "run-2" / "outputs").mkdir(parents=True)
+        self.grade(config.parent / "without_skill", 1, 8)
+
+        report = self.report()
+        self.assertEqual([(r["configuration"], r["run_number"], r["result"]["tokens"])
+                          for r in report["runs"]], [("with_skill", 3, 5), ("without_skill", 1, 8)])
+        self.assertEqual(report["run_summary"]["delta"]["pass_rate"], "-1.00")
+
+
+if __name__ == "__main__":
+    unittest.main()
