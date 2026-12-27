@@ -8,11 +8,25 @@ from pathlib import Path
 
 import pytest
 
-from evals.outcomes import run, summarize
+from evals.outcomes import repeat_fixture, run, summarize
 
 
 def cases():
     return json.loads((run.HERE / "cases.json").read_text(encoding="utf-8"))
+
+
+def test_repeat_uses_the_original_examples():
+    original = {case["id"]: case["prompt"] for case in cases()}
+    assert repeat_fixture.source() == original["audit"].split("\n", 1)[1]
+    notes = ", ".join(f"{key} {text}" for key, text in repeat_fixture.SESSIONS.items())
+    assert f"sample, user {notes}. No survey" in original["discovery"]
+
+
+def test_repeat_replays_the_faults_without_sharing_a_cache():
+    first = repeat_fixture.replay([["x", 100, None], ["x", 500, 30], ["z", 100, 0]], True)
+    assert first == {"quotes": [90, 90, 90], "persist": {"returned": True}}
+    fresh = repeat_fixture.replay([["x", 500, 30]], False)
+    assert fresh == {"quotes": [350], "persist": {"returned": True}}
 
 
 def test_input_isolation():
