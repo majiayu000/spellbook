@@ -47,6 +47,7 @@ def version_from_tag(tag: str) -> str:
 def changelog_section(changelog: str, version: str) -> str:
     lines = changelog.splitlines()
     start = None
+    end = None
     fence = None
     for index, line in enumerate(lines):
         delimiter = FENCE_PATTERN.match(line)
@@ -64,16 +65,15 @@ def changelog_section(changelog: str, version: str) -> str:
         heading = HEADING_PATTERN.match(line)
         if heading is None:
             continue
-        if start is not None:
+        if start is not None and end is None:
             end = index
-            break
         if heading.group("name") == version:
+            if start is not None:
+                raise ReleaseError(f"CHANGELOG.md has duplicate ## [{version}] sections")
             date = heading.group("date")
             if date is None or DATE_PATTERN.fullmatch(date) is None:
                 raise ReleaseError(f"CHANGELOG heading for {version} needs a date: ## [{version}] - YYYY-MM-DD")
             start = index + 1
-    else:
-        end = len(lines)
 
     if start is None:
         raise ReleaseError(f"CHANGELOG.md has no ## [{version}] section")

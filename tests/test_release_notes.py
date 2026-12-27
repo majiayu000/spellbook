@@ -95,6 +95,29 @@ class ReleaseNotesTests(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertEqual(out, body)
 
+    def test_duplicate_requested_sections_cannot_publish_partial_notes(self):
+        for between in ("", "## [0.1.0] - 2026-09-27\nOlder.\n"):
+            for args in ((), ("--check-docs",)):
+                with self.subTest(between=between, args=args):
+                    root = self.make_repo(changelog=(
+                        "## [0.2.0] - 2026-12-07\nNew filter.\n"
+                        + between + "## [0.2.0] - 2026-12-07\nMigration required.\n"
+                    ))
+                    code, out, err = self.run_main("v0.2.0", *args, "--root", str(root))
+                    self.assertEqual(code, 1)
+                    self.assertEqual(out, "")
+                    self.assertIn("duplicate ## [0.2.0] sections", err)
+
+    def test_later_fenced_heading_does_not_make_requested_section_ambiguous(self):
+        root = self.make_repo(changelog=(
+            "## [0.2.0] - 2026-12-07\nNew filter.\n"
+            "## [0.1.0] - 2026-09-27\nOlder example:\n"
+            "```markdown\n## [0.2.0] - 2026-12-07\nExample only.\n```\n"
+        ))
+        code, out, err = self.run_main("v0.2.0", "--check-docs", "--root", str(root))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out, "New filter.\n")
+
     def test_missing_section_fails(self):
         root = self.make_repo()
 
