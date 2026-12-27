@@ -12,17 +12,17 @@ Usage:
 Example:
     python aggregate_benchmark.py benchmarks/2026-01-15T10-30-00/
 
-The script supports two directory layouts:
+The script supports single runs and repeated runs in both layouts:
 
     Workspace layout (from skill-creator iterations):
     <benchmark_dir>/
-    └── eval-N/
+    └── eval-N/  (or a named case containing eval_metadata.json)
         ├── with_skill/
-        │   ├── run-1/grading.json
-        │   └── run-2/grading.json
+        │   ├── outputs/
+        │   └── grading.json
         └── without_skill/
-            ├── run-1/grading.json
-            └── run-2/grading.json
+            ├── outputs/
+            └── grading.json
 
     Legacy layout (with runs/ subdirectory):
     <benchmark_dir>/
@@ -92,17 +92,16 @@ def load_run_results(benchmark_dir: Path) -> dict:
     """
     # Support both layouts: eval dirs directly under benchmark_dir, or under runs/
     runs_dir = benchmark_dir / "runs"
-    if runs_dir.exists():
-        search_dir = runs_dir
-    elif list(benchmark_dir.glob("eval-*")):
-        search_dir = benchmark_dir
-    else:
+    search_dir = runs_dir if runs_dir.is_dir() else benchmark_dir
+    eval_dirs = sorted(path for path in search_dir.glob("*") if path.is_dir()
+                       and (path.name.startswith("eval-") or (path / "eval_metadata.json").is_file()))
+    if not eval_dirs:
         print(f"No eval directories found in {benchmark_dir} or {benchmark_dir / 'runs'}")
         return {}
 
     results: dict[str, list] = {}
 
-    for eval_idx, eval_dir in enumerate(sorted(search_dir.glob("eval-*"))):
+    for eval_idx, eval_dir in enumerate(eval_dirs):
         metadata_path = eval_dir / "eval_metadata.json"
         if metadata_path.exists():
             try:
@@ -123,6 +122,12 @@ def load_run_results(benchmark_dir: Path) -> dict:
             # Skip non-config directories (inputs, outputs, etc.)
             run_dirs = sorted(path for path in config_dir.glob("run-*")
                               if path.is_dir() and re.fullmatch(r"run-\d+", path.name))
+            # The documented one-run workflow writes outputs and grading directly
+            # in the configuration. Numbered repeats own their grades and take
+            # precedence over any stale configuration-level evidence.
+            if (not run_dirs and config_dir.name not in {"inputs", "outputs"}
+                    and (config_dir / "outputs").is_dir() and (config_dir / "grading.json").is_file()):
+                run_dirs = [config_dir]
             if not run_dirs:
                 continue
             config = config_dir.name
@@ -130,7 +135,7 @@ def load_run_results(benchmark_dir: Path) -> dict:
                 results[config] = []
 
             for run_dir in run_dirs:
-                run_number = int(run_dir.name.removeprefix("run-"))
+                run_number = 1 if run_dir == config_dir else int(run_dir.name.removeprefix("run-"))
                 grading_file = run_dir / "grading.json"
 
                 if not grading_file.exists():
