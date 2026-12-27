@@ -160,6 +160,26 @@ def test_fractional_capacity(tmp_path: Path, output: str, limit: str, selected: 
     assert actual == selected
 
 
+@pytest.mark.parametrize("output", ["json", "csv", "text"])
+def test_negative_capacity_fails_without_a_roadmap(tmp_path: Path, output: str) -> None:
+    result = run_cli(tmp_path, [VALID_ROW], output, capacity="-0.25")
+
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert result.stderr.strip() == "error: capacity must be non-negative"
+
+
+def test_zero_capacity_keeps_rankings_without_selecting_work(tmp_path: Path) -> None:
+    result = run_cli(tmp_path, [VALID_ROW], capacity="0")
+
+    assert result.returncode == 0, result.stderr
+    payload = json.loads(result.stdout)
+    assert payload["roadmap"] == []
+    assert [(item["name"], item["selected"]) for item in payload["features"]] == [
+        ("Valid feature", False)
+    ]
+
+
 @pytest.mark.parametrize("capacity", ["NaN", "inf", "-inf", "1e309"])
 def test_nonfinite_capacity_returns_clean_error(tmp_path: Path, capacity: str) -> None:
     result = run_cli(tmp_path, [VALID_ROW], capacity=capacity)

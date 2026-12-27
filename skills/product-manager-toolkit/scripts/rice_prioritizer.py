@@ -226,7 +226,7 @@ def render_text(features: list[dict[str, object]], capacity: float) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", help="Feature CSV path, or 'sample' to create sample_features.csv")
-    parser.add_argument("--capacity", type=float, default=15.0, help="Team capacity in person-months")
+    parser.add_argument("--capacity", type=float, default=15.0, help="Non-negative team capacity in person-months")
     parser.add_argument("--output", choices=["text", "json", "csv"], default="text")
     parser.add_argument("--sample-output", default="sample_features.csv")
     args = parser.parse_args()
@@ -238,6 +238,8 @@ def main() -> int:
     try:
         if not math.isfinite(args.capacity):
             raise ValueError("capacity must be finite")
+        if args.capacity < 0:
+            raise ValueError("capacity must be non-negative")
         features = read_features(Path(args.input))
     except (OSError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
