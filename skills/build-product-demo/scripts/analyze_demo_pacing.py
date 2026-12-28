@@ -93,6 +93,14 @@ def timed_segments(
     return segments
 
 
+def outside_duration_tolerance(actual: float, expected: float, tolerance: float) -> bool:
+    """Compare reported decimal seconds without widening either endpoint."""
+    try:
+        return abs(Fraction(str(actual)) - Fraction(str(expected))) > Fraction(str(tolerance))
+    except ValueError:  # A non-finite timestamp or tolerance cannot establish a match.
+        return True
+
+
 def load_hold_intervals(
     path: Path | None, media_duration: float | None = None
 ) -> list[tuple[float, float]]:
@@ -121,7 +129,7 @@ def load_hold_intervals(
         if (
             isinstance(plan_duration, bool)
             or not isinstance(plan_duration, (int, float))
-            or abs(float(plan_duration) - media_duration) > duration_tolerance
+            or outside_duration_tolerance(plan_duration, media_duration, duration_tolerance)
         ):
             raise RuntimeError("beat plan duration does not match media duration")
     intervals: list[tuple[float, float]] = []
@@ -174,8 +182,8 @@ def stream_duration_seconds(stream: dict[object, object]) -> float | None:
         duration_ts = stream.get("duration_ts")
         time_base = stream.get("time_base")
         if duration_ts is not None and isinstance(time_base, str):
-            return float(duration_ts) * float(Fraction(time_base))
-    except (TypeError, ValueError, ZeroDivisionError):
+            return float(Fraction(str(duration_ts)) * Fraction(time_base))
+    except (TypeError, ValueError, ZeroDivisionError, OverflowError):
         return None
     return None
 
@@ -377,7 +385,7 @@ def main() -> int:
         stream_label = f"{stream_type} stream {stream_index}"
         if stream_duration is None:
             errors.append(f"{stream_label} duration cannot be established")
-        elif abs(stream_duration - duration) > 0.2:
+        elif outside_duration_tolerance(stream_duration, duration, 0.2):
             errors.append(
                 f"{stream_label} duration {stream_duration:.3f}s differs from "
                 f"container duration {duration:.3f}s"

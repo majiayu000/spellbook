@@ -1394,6 +1394,36 @@ def test_hold_plan_duration_must_match_media(tmp_path: Path) -> None:
         PACING.load_hold_intervals(plan_path, media_duration=60)
 
 
+@pytest.mark.parametrize(("total", "plan_seconds", "audio", "expected"), [
+    ("60", 59.9, {"duration": "60"}, 0),
+    ("60", 60.1, {"duration": "60"}, 0),
+    ("60", 59.899999, {"duration": "60"}, 2),
+    ("60", 60.100001, {"duration": "60"}, 2),
+    ("60", 60, {"duration": "59.8"}, 0),
+    ("60", 60, {"duration": "60.2"}, 0),
+    ("60", 60, {"duration": "59.799999"}, 1),
+    ("60", 60, {"duration": "60.200001"}, 1),
+    ("1", 1, {"duration_ts": 38400, "time_base": "1/48000"}, 0),
+    ("1", 1, {"duration_ts": 38399, "time_base": "1/48000"}, 1),
+])
+def test_pacing_includes_only_exact_duration_endpoints(tmp_path, total, plan_seconds, audio, expected):
+    media = tmp_path / "demo.mp4"
+    media.touch()
+    plan = tmp_path / "plan.json"
+    plan.write_text(json.dumps({
+        "beats": [], "duration_seconds": plan_seconds, "delivery": {"duration_tolerance_seconds": 0.1},
+    }), encoding="utf-8")
+    probe = json.dumps({"format": {"duration": total}, "streams": [
+        {"codec_type": "video", "duration": total}, {"codec_type": "audio", **audio},
+    ]})
+    with (
+        mock.patch.object(sys, "argv", ["pacing", str(media), "--plan", str(plan)]),
+        mock.patch.object(PACING.shutil, "which", return_value="/tool"),
+        mock.patch.object(PACING, "run", side_effect=[probe, "", ""]),
+    ):
+        assert PACING.main() == expected
+
+
 def test_open_ended_low_motion_segment_extends_to_media_end() -> None:
     segments = PACING.timed_segments(
         PACING.FREEZE_START_RE,
