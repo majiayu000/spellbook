@@ -22,6 +22,8 @@ ROOT = Path(__file__).resolve().parents[1]
 TAG_PATTERN = re.compile(r"v(\d+\.\d+\.\d+)")
 HEADING_PATTERN = re.compile(r"^## \[(?P<name>[^\]]+)\](?: - (?P<date>\S+))?\s*$")
 FENCE_PATTERN = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+# str.splitlines() boundaries, including Unicode separators and atomic CRLF.
+LINE_PATTERN = re.compile(r"([^\r\n\v\f\x1c-\x1e\x85\u2028\u2029]*)(?:\r\n|[\r\n\v\f\x1c-\x1e\x85\u2028\u2029]|\Z)")
 DATE_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}")
 PINNED_DOCS = ("README.md", "README_CN.md", "docs/installation.md")
 # Keep prerelease/build suffixes for comparison instead of accepting a matching prefix.
@@ -45,11 +47,14 @@ def version_from_tag(tag: str) -> str:
 
 
 def changelog_section(changelog: str, version: str) -> str:
-    lines = changelog.splitlines()
+    # Scan all headings for duplicates, but only materialize the requested body.
     start = None
     end = None
     fence = None
-    for index, line in enumerate(lines):
+    for record in LINE_PATTERN.finditer(changelog):
+        if record.start() == len(changelog):
+            break
+        line = record.group(1)
         delimiter = FENCE_PATTERN.match(line)
         if delimiter:
             marker, rest = delimiter.groups()
@@ -66,19 +71,19 @@ def changelog_section(changelog: str, version: str) -> str:
         if heading is None:
             continue
         if start is not None and end is None:
-            end = index
+            end = record.start()
         if heading.group("name") == version:
             if start is not None:
                 raise ReleaseError(f"CHANGELOG.md has duplicate ## [{version}] sections")
             date = heading.group("date")
             if date is None or DATE_PATTERN.fullmatch(date) is None:
                 raise ReleaseError(f"CHANGELOG heading for {version} needs a date: ## [{version}] - YYYY-MM-DD")
-            start = index + 1
+            start = record.end()
 
     if start is None:
         raise ReleaseError(f"CHANGELOG.md has no ## [{version}] section")
 
-    body = "\n".join(lines[start:end]).strip()
+    body = "\n".join(changelog[start:end].splitlines()).strip()
     if not body:
         raise ReleaseError(f"CHANGELOG section for {version} is empty")
     return body + "\n"
