@@ -87,6 +87,16 @@ def text_image(
     font = load_text_font(round(size * (0.54 if len(text.strip()) <= 2 else 0.44)))
     label = text.strip()[:4].upper()
     bbox = draw.textbbox((0, 0), label, font=font)
+    width, height = bbox[2] - bbox[0], bbox[3] - bbox[1]
+    limit = size - 2 * max(1, round(size * 0.04))
+    if width and height and max(width, height) > limit:
+        # Draw the complete glyphs before scaling; drawing on the icon first
+        # permanently clips the outer letters of wide monograms.
+        glyphs = Image.new("RGBA", (width, height))
+        ImageDraw.Draw(glyphs).text((-bbox[0], -bbox[1]), label, font=font, fill=text_color)
+        glyphs.thumbnail((limit, limit), Image.Resampling.LANCZOS)
+        canvas.alpha_composite(glyphs, ((size - glyphs.width) // 2, (size - glyphs.height) // 2))
+        return canvas
     x = (size - (bbox[2] - bbox[0])) / 2 - bbox[0]
     y = (size - (bbox[3] - bbox[1])) / 2 - bbox[1]
     draw.text((x, y), label, font=font, fill=text_color)

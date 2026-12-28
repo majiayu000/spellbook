@@ -13,6 +13,23 @@ SCRIPT = Path(__file__).resolve().parents[1] / "skills/web-asset-generator/scrip
 
 
 class FaviconFramesTest(unittest.TestCase):
+    def test_wide_initials_fit_every_icon(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            subprocess.run(
+                [sys.executable, str(SCRIPT), "--text", "WWWW", "--text-bg", "transparent",
+                 str(output), "all", "--validate"],
+                check=True, capture_output=True, text=True,
+            )
+            pngs = sorted(output.glob("*.png"))
+            self.assertEqual(len(pngs), 6)
+            for path in pngs:
+                with self.subTest(path=path.name), Image.open(path) as image:
+                    bounds = image.getchannel("A").getbbox()
+                    self.assertIsNotNone(bounds)
+                    left, top, right, bottom = bounds
+                    self.assertGreater(min(left, top, image.width - right, image.height - bottom), 0)
+
     def test_ico_embeds_each_rendered_png(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
