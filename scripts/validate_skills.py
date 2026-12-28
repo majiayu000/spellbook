@@ -358,10 +358,10 @@ def warning(message: str) -> str:
 yaml = skill_frontmatter.yaml
 
 
-def parse_frontmatter(path: Path) -> tuple[dict[str, object], list[str]]:
+def parse_frontmatter(path: Path, *, text: str | None = None) -> tuple[dict[str, object], list[str]]:
     skill_frontmatter.ROOT = ROOT
     skill_frontmatter.yaml = yaml
-    return skill_frontmatter.parse_frontmatter(path)
+    return skill_frontmatter.parse_frontmatter(path, text=text)
 
 
 def discover_skills() -> list[SkillEntry]:

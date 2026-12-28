@@ -149,12 +149,13 @@ def support_dirs_for(entry: SkillEntry) -> list[str]:
 
 def audit_entry(entry: SkillEntry) -> list[QualityFinding]:
     path = ROOT / entry.path
-    frontmatter, _ = parse_frontmatter(path)
+    text = path.read_text(encoding="utf-8")
+    frontmatter, _ = parse_frontmatter(path, text=text)
     description = frontmatter.get("description", "")
     description_text = description if isinstance(description, str) else ""
-    body = skill_markdown_body(path)
+    body = skill_markdown_body(path, text=text)
     searchable_text = f"{description_text}\n{body}"
-    line_count = len(path.read_text(encoding="utf-8").splitlines())
+    line_count = len(text.splitlines())
     category = CATEGORY_BY_NAME.get(entry.install_name, "Uncategorized")
     findings: list[QualityFinding] = []
 

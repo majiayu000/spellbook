@@ -45,8 +45,9 @@ class SupportReference:
     unsafe_reason: str | None = None
 
 
-def skill_markdown_body(path: Path) -> str:
-    text = path.read_text(encoding="utf-8")
+def skill_markdown_body(path: Path, *, text: str | None = None) -> str:
+    if text is None:
+        text = path.read_text(encoding="utf-8")
     if not text.startswith("---\n"):
         return text
     end = text.find("\n---", 4)
