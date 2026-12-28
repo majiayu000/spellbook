@@ -83,10 +83,13 @@ def changelog_section(changelog: str, version: str) -> str:
     if start is None:
         raise ReleaseError(f"CHANGELOG.md has no ## [{version}] section")
 
-    body = "\n".join(changelog[start:end].splitlines()).strip()
-    if not body:
+    lines = changelog[start:end].splitlines()
+    while lines and not lines[-1].strip():
+        lines.pop()
+    if not lines:
         raise ReleaseError(f"CHANGELOG section for {version} is empty")
-    return body + "\n"
+    first = next(i for i, line in enumerate(lines) if line.strip())
+    return "\n".join(lines[first:]) + "\n"
 
 
 def check_pinned_docs(root: Path, tag: str) -> list[str]:
