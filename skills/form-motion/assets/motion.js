@@ -53,7 +53,13 @@
     settled() { const now = performance.now(); return Object.values(this.s).every(s => { const p = this.sample(s, now); return Math.abs(p.x - s.to) <= 0.01 && Math.abs(p.v) <= 0.05; }); }
     start() {
       if (this.raf) return;
-      const tick = () => { this.raf = 0; this.draw(); if (!this.settled()) this.raf = requestAnimationFrame(tick); };
+      const tick = () => {
+        const active = this.raf;
+        this.draw();
+        // A render may retarget this frame, or dispose and start another one.
+        if (this.raf !== active) return;
+        this.raf = this.settled() ? 0 : requestAnimationFrame(tick);
+      };
       this.raf = requestAnimationFrame(tick);
     }
     dispose() { cancelAnimationFrame(this.raf); this.raf = 0; }

@@ -95,6 +95,40 @@ class FormMotionDampingTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_reentrant_render_owns_at_most_one_animation_frame(self):
+        page = MOTION.with_name("reference.html").read_text(encoding="utf-8")
+        reference = page[page.index("class Motion{"):page.index("function context(root)")]
+        probe = r"""
+const assert = require('node:assert/strict');
+const factory = new Function('window', 'performance', 'requestAnimationFrame',
+  'cancelAnimationFrame', 'reduced', require('node:fs').readFileSync(0, 'utf8'));
+for (const action of ['retarget', 'dispose', 'restart']) {
+  let spring, frames = 0, id = 0, now = 0;
+  const queue = new Map(), reduced = {matches: false};
+  const Motion = factory({matchMedia: () => reduced}, {now: () => now},
+    cb => { queue.set(++id, cb); return id; }, n => queue.delete(n), reduced);
+  spring = new Motion({x: 0}, () => {
+    if (++frames !== 2) return;
+    if (action !== 'retarget') spring.dispose();
+    if (action !== 'dispose') spring.set({x: 20});
+  });
+  spring.set({x: 10});
+  const [[first, tick]] = queue;
+  queue.delete(first); now = 16; tick();
+  assert.equal(queue.size, action === 'dispose' ? 0 : 1, action);
+  spring.dispose();
+  assert.equal(queue.size, 0, action + ' cleanup');
+}
+"""
+        for name, source in (
+            ("kit", MOTION.read_text(encoding="utf-8") + "\nreturn window.FormMotion.Motion;"),
+            ("reference", reference + "\nreturn Motion;"),
+        ):
+            with self.subTest(name=name):
+                result = subprocess.run(["node", "-e", probe], input=source, text=True,
+                                        capture_output=True, timeout=10)
+                self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_position_velocity_and_settling(self):
         for zeta in (0.84, 1.0, 1.0000000000000002, 1.25):
             with self.subTest(zeta=zeta):

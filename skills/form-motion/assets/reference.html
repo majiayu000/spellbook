@@ -190,8 +190,8 @@ class Motion{
  draw(){if(reduced.matches)for(const s of Object.values(this.s)){s.x=s.to;s.v=0}this.render(this.values())}
  set(targets,speeds={},velocities={}){const now=performance.now();for(const[k,to]of Object.entries(targets)){const old=this.s[k],p=this.sample(old,now);this.s[k]={x:reduced.matches?to:p.x,v:reduced.matches?0:(velocities[k]??p.v),to,t:now,w:speeds[k]||old.w}}this.start()}
  snap(targets){const now=performance.now();for(const[k,to]of Object.entries(targets))this.s[k]={...this.s[k],x:to,to,v:0,t:now};this.draw()}
- start(){if(this.raf)return;const tick=()=>{this.raf=0;this.draw();const now=performance.now();if(Object.values(this.s).some(s=>{const p=this.sample(s,now);return Math.abs(p.x-s.to)>.01||Math.abs(p.v)>.05}))this.raf=requestAnimationFrame(tick)};this.raf=requestAnimationFrame(tick)}
- dispose(){cancelAnimationFrame(this.raf)}
+ start(){if(this.raf)return;const tick=()=>{const active=this.raf;this.draw();if(this.raf!==active)return;const now=performance.now();this.raf=Object.values(this.s).some(s=>{const p=this.sample(s,now);return Math.abs(p.x-s.to)>.01||Math.abs(p.v)>.05})?requestAnimationFrame(tick):0};this.raf=requestAnimationFrame(tick)}
+ dispose(){cancelAnimationFrame(this.raf);this.raf=0}
 }
 function context(root){const disposers=[];return{root,on(el,type,fn,opts){el.addEventListener(type,fn,opts);disposers.push(()=>el.removeEventListener(type,fn,opts))},motion(initial,render){const m=new Motion(initial,render);disposers.push(()=>m.dispose());return m},wait(fn,ms){const timer=setTimeout(fn,ms);disposers.push(()=>clearTimeout(timer));return timer},observe(el,fn){const ro=new ResizeObserver(fn);ro.observe(el);disposers.push(()=>ro.disconnect())},clean(fn){disposers.push(fn)},dispose(){disposers.reverse().forEach(f=>f())}}}
 function labelIn(el,html){el.innerHTML=html;el.style.animation='none';void el.offsetWidth;el.style.animation='label-in 200ms cubic-bezier(.23,1,.32,1) both'}
