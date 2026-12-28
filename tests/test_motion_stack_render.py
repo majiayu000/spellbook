@@ -53,7 +53,20 @@ class RenderLoudnessTests(unittest.TestCase):
         manifest = json.loads((work / "out" / "film.mp4.manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(sorted(p.name for p in (work / "out").iterdir()),
                          ["film.mp4", "film.mp4.manifest.json", "film.wav"])
+        self.film = work / "out" / "film.mp4"
         return manifest["audio"]["loudness"]
+
+    @unittest.skipUnless(shutil.which("ffprobe"), "needs ffprobe to count delivered video frames")
+    def test_short_soundtrack_never_truncates_the_film(self):
+        for seconds, start, expected in ((0.2, 0, 10), (0.2, 0.5, 5), (1.5, 0, 10)):
+            with self.subTest(seconds=seconds, start=start):
+                self.render(seconds, 0, "--from", str(start), "--no-loudnorm")
+                count = subprocess.check_output(
+                    ["ffprobe", "-v", "error", "-select_streams", "v:0", "-count_frames",
+                     "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", str(self.film)],
+                    text=True, timeout=30,
+                )
+                self.assertEqual(count.strip(), str(expected))
 
     def test_short_range_keeps_the_level_and_writes_the_manifest(self):
         # SKILL.md: `--from 0 --to 0.1` to get the WAV quickly; 0.1 s is shorter than one loudness block
