@@ -24,8 +24,9 @@ def normalize_scalar(value: object) -> object:
     return re.sub(r"\s+", " ", value).strip()
 
 
-def parse_frontmatter(path: Path) -> tuple[dict[str, object], list[str]]:
-    text = path.read_text(encoding="utf-8")
+def parse_frontmatter(path: Path, *, text: str | None = None) -> tuple[dict[str, object], list[str]]:
+    if text is None:
+        text = path.read_text(encoding="utf-8")
 
     if not text.startswith("---\n"):
         return {}, [error(f"{path.relative_to(ROOT)} is missing YAML frontmatter")]
