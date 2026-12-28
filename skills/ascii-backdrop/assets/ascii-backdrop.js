@@ -972,6 +972,7 @@
       if (reducedMotion()) { el.textContent = final; return; }
       const t0 = performance.now();
       const step = (now) => {
+        if (reducedMotion()) { el.textContent = final; return; }
         const e = now - t0;
         let out = '', done = true;
         for (let i = 0; i < letters.length; i++) {
