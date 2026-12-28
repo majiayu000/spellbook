@@ -51,6 +51,43 @@ console.log(JSON.stringify(out));
 """
 
 
+@unittest.skipUnless(shutil.which("node"), "needs node")
+class ProgramLinkTests(unittest.TestCase):
+    def test_unlinked_program_restores_fallback(self):
+        probe = r"""
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const noop = () => {};
+let used = 0, restored = false;
+const warnings = [];
+const gl = {
+  createShader: () => ({}), shaderSource: noop, compileShader: noop, getShaderParameter: () => true,
+  createProgram: () => ({}), attachShader: noop, linkProgram: noop,
+  LINK_STATUS: 1, getProgramParameter: (_, pname) => { assert.equal(pname, 1); return false; },
+  getProgramInfoLog: () => 'synthetic link failure', useProgram: () => used++,
+  texElementSubImage2D: noop
+};
+const panel = { dataset: {}, before: noop, setAttribute: noop };
+const canvas = { dataset: {}, getContext: () => gl, requestPaint: noop, updateElementGeometry: noop,
+  setAttribute: noop, append: noop, replaceWith: el => { restored = el === panel; } };
+const window = { document: { createElement: () => canvas }, matchMedia: () => ({}) };
+new Function('window', 'console', fs.readFileSync(0, 'utf8'))(window, {
+  warn: (_, error) => warnings.push(error.message)
+});
+assert.equal(window.Hud.backdrop(canvas), null);
+assert.equal(canvas.dataset.hud, 'fallback');
+assert.equal(window.Hud.glass(panel), null);
+assert.equal(panel.dataset.hudGlass, 'fallback');
+assert.equal(restored, true);
+assert.equal(used, 0);
+assert.deepEqual(warnings, ['synthetic link failure', 'synthetic link failure']);
+"""
+        with (SKILL / "assets" / "hud.js").open(encoding="utf-8") as source:
+            done = subprocess.run(["node", "-e", probe], stdin=source, capture_output=True,
+                                  text=True, timeout=15)
+        self.assertEqual(done.returncode, 0, done.stderr)
+
+
 def browser_ready():
     if not shutil.which("node") or not ENV.exists():
         return False
