@@ -172,6 +172,38 @@ class RepoFilmTests(unittest.TestCase):
         self.assertEqual(merge["p"], [base["x"], side["x"]])
         self.assertEqual(night["segments"][0]["span"], [merge["x"], side["x"]])
 
+    def test_explicit_merge_targets_name_the_source_and_receiving_segments(self):
+        self.commit("feat: base")
+        self.git("checkout", "-q", "-b", "integration")
+        self.commit("feat: receiver work")
+        self.git("checkout", "-q", "-b", "topic", "main")
+        self.commit("feat: source work")
+        self.git("checkout", "-q", "integration")
+        self.git("merge", "-q", "--no-ff", "topic", "-m", "Merge branch 'topic' into integration")
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--no-ff", "integration", "-m", "Merge branch 'integration' into main")
+
+        night = self.lanes()
+        names = {s["lane"]: s["name"] for s in night["segments"]}
+        self.assertEqual({c["label"]: names[c["lane"]] for c in night["commits"]
+                          if c["label"] in ("receiver work", "source work")},
+                         {"receiver work": "integration", "source work": "topic"})
+        self.assertEqual(night["merges"], 2)
+
+    def test_explicit_main_merge_names_source_and_nonmerge_does_not_invent_a_name(self):
+        self.commit("feat: base")
+        self.git("checkout", "-q", "-b", "feature")
+        self.commit("feat: ranked")
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--no-ff", "feature", "-m", "Merge branch 'feature' into main")
+        self.git("checkout", "-q", "-b", "work")
+        self.commit("Merge branch 'label' into made-up")
+
+        night = self.lanes()
+        names = {s["lane"]: s["name"] for s in night["segments"]}
+        self.assertEqual([(c["label"], names[c["lane"]]) for c in night["commits"] if c["lane"]],
+                         [("ranked", "feature"), ("Merge branch 'label' into made-up", None)])
+
     def test_max_keeps_newest_commits_across_interleaved_branches(self):
         self.commit("feat: base")
         self.git("checkout", "-q", "-b", "side")
