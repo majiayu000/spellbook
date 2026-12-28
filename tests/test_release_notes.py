@@ -61,6 +61,16 @@ class ReleaseNotesTests(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertEqual(out, "Second release.\n\n### Added\n\n- New thing.\n")
 
+    def test_indented_release_example_keeps_its_markdown_format(self):
+        body = "    spellbook search rust\n    spellbook search 'release notes'  \n"
+        changelog = "## [0.2.0] - 2026-12-07\n \t\n" + body + "\t \n"
+        self.assertEqual(release_notes.changelog_section(changelog, "0.2.0"), body)
+
+    def test_whitespace_only_release_section_remains_empty(self):
+        text = "## [0.2.0] - 2026-12-07\n \t\n\t \n"
+        with self.assertRaisesRegex(release_notes.ReleaseError, "section for 0.2.0 is empty"):
+            release_notes.changelog_section(text, "0.2.0")
+
     def test_last_section_runs_to_end_of_file(self):
         root = self.make_repo()
 
