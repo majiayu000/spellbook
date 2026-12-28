@@ -160,6 +160,29 @@ class SkillDependencyChecksTests(unittest.TestCase):
                 self.assertEqual(len(messages), 1)
                 self.assertIn("missing script package declaration(s): html5lib", messages[0])
 
+    def test_hash_pinned_continuations_satisfy_script_dependencies(self):
+        with TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            self.write_demo_skill(
+                root,
+                "import requests\nimport yaml\n",
+                "requests==2.32.3 \\\n"
+                f"    --hash=sha256:{'a' * 64} \\\n"
+                f"    --hash=sha256:{'b' * 64}\n"
+                "# this comment ends in a backslash \\\n"
+                "PyYAML==6.0.2\n",
+            )
+            self.assertEqual(self.validate_demo_skill(root), [])
+
+    def test_continued_marker_does_not_satisfy_unconditional_import(self):
+        with TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            self.write_demo_skill(root, "import requests\n", 'requests; \\\n    python_version < "3.0"\n')
+            self.assertEqual(
+                self.validate_demo_skill(root),
+                [format_error("skills/demo-skill/requirements.txt is missing script package declaration(s): requests")],
+            )
+
     def test_requirements_include_file_satisfies_dependency(self):
         with TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)

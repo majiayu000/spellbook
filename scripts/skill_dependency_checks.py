@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import re
 import shlex
+from collections.abc import Iterator
 from pathlib import Path
 
 
@@ -80,6 +81,22 @@ def _requirement_include_path(requirements_path: Path, include_path: str, requir
     if not include.is_file():
         raise RequirementParseError(f"requirements include is not a file: {include_path}")
     return include
+
+
+def _logical_requirement_lines(text: str) -> Iterator[str]:
+    parts: list[str] = []
+    for line in text.splitlines():
+        if line.lstrip().startswith("#"):
+            # A comment ends a continuation and cannot continue the next line.
+            line = " " + line
+        elif line.endswith("\\"):
+            parts.append(line[:-1])
+            continue
+        parts.append(line)
+        yield "".join(parts)
+        parts.clear()
+    if parts:
+        yield "".join(parts)
 
 
 def _strip_inline_comment(line: str) -> str:
@@ -194,7 +211,7 @@ def declared_requirements(
     seen.add(resolved_requirements_path)
 
     packages: set[str] = set()
-    for line in requirements_path.read_text(encoding="utf-8").splitlines():
+    for line in _logical_requirement_lines(requirements_path.read_text(encoding="utf-8")):
         stripped = _strip_inline_comment(line.strip()).strip()
         if not stripped or stripped.startswith("#"):
             continue
