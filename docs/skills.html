@@ -633,6 +633,16 @@ document.addEventListener('keydown', event => {
     if (!backdrop.hidden) closeModal();
     return;
   }
+  if (event.key === 'Tab' && !backdrop.hidden) {
+    const stops = [...modal.querySelectorAll('button:not(:disabled), a[href]')];
+    const first = stops[0], last = stops[stops.length - 1];
+    const active = document.activeElement;
+    if (first && (!stops.includes(active) || active === (event.shiftKey ? first : last))) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    }
+    return;
+  }
   if (event.key === '/' && backdrop.hidden && document.activeElement !== searchEl) {
     event.preventDefault();
     searchEl.focus();

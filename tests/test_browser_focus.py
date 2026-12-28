@@ -55,6 +55,28 @@ renderGrid();
 openModal(skills[1]);
 backdrop.events.click({target: backdrop});
 if (active !== search) throw Error('missing fallback when there is no visible card');
+
+// The close button, copy button and source link are actual dialog controls.
+openModal(skills[0]);
+const first = modal.children[0];
+const middle = modal.children.find(n => n.className === 'cmd').children[1];
+const last = modal.children.find(n => n.className === 'actions').children[0];
+modal.querySelectorAll = () => [first, middle, last];
+Object.defineProperty(doc, 'activeElement', {get: () => active});
+function tab(from, shiftKey, expected, wrapped) {
+  from.focus();
+  let prevented = false;
+  doc.events.keydown({key: 'Tab', shiftKey, preventDefault() { prevented = true; }});
+  if (active !== expected || prevented !== wrapped) throw Error('incorrect Tab boundary');
+}
+tab(first, true, last, true);
+tab(last, false, first, true);
+tab(middle, false, middle, false);
+tab(middle, true, middle, false);
+tab(search, false, first, true);
+tab(search, true, last, true);
+doc.events.keydown({key: 'Escape'});
+tab(search, false, search, false);
 """
         result = subprocess.run(
             ["node", "-e", program], input=PAGE.read_text(encoding="utf-8"),
