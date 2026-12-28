@@ -12,6 +12,7 @@ except ImportError:  # pragma: no cover - exercised only on minimal user systems
 
 
 ROOT = Path(__file__).resolve().parents[1]
+CLOSING_FENCE = re.compile(r"\n---[ \t]*(?=\n|\Z)")
 
 
 def error(message: str) -> str:
@@ -31,11 +32,11 @@ def parse_frontmatter(path: Path, *, text: str | None = None) -> tuple[dict[str,
     if not text.startswith("---\n"):
         return {}, [error(f"{path.relative_to(ROOT)} is missing YAML frontmatter")]
 
-    end = text.find("\n---", 4)
-    if end == -1:
+    closing = CLOSING_FENCE.search(text, 3)
+    if closing is None:
         return {}, [error(f"{path.relative_to(ROOT)} has unterminated YAML frontmatter")]
 
-    frontmatter_text = text[4:end]
+    frontmatter_text = text[4:closing.start()]
 
     if yaml is not None:
         try:
