@@ -13,17 +13,24 @@ from fractions import Fraction
 from pathlib import Path
 
 
+def finite_float(value: str) -> float:
+    number = float(value)
+    if not math.isfinite(number):
+        raise argparse.ArgumentTypeError("expected a finite number")
+    return number
+
+
 def parse_cli_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("media", type=Path)
     parser.add_argument("--expect-width", type=int)
     parser.add_argument("--expect-height", type=int)
-    parser.add_argument("--expect-fps", type=float)
-    parser.add_argument("--fps-tolerance", type=float, default=0.1)
-    parser.add_argument("--expect-duration", type=float)
-    parser.add_argument("--duration-tolerance", type=float, default=0.25)
-    parser.add_argument("--min-duration", type=float)
-    parser.add_argument("--max-duration", type=float)
+    parser.add_argument("--expect-fps", type=finite_float)
+    parser.add_argument("--fps-tolerance", type=finite_float, default=0.1)
+    parser.add_argument("--expect-duration", type=finite_float)
+    parser.add_argument("--duration-tolerance", type=finite_float, default=0.25)
+    parser.add_argument("--min-duration", type=finite_float)
+    parser.add_argument("--max-duration", type=finite_float)
     parser.add_argument("--expect-container")
     parser.add_argument("--expect-video-codec")
     parser.add_argument("--expect-audio-codec")
