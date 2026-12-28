@@ -30,7 +30,7 @@ function includesMetrics(text, expected) {
 // Pair the visible evidence, not the set of names and gains on the whole page.
 // Either column may come first; a detached list of gains is not a set of rows.
 function finderMatches(text, expected = names) {
-  const markers = (text.match(/\b[a-z][\w-]*\/[\w.-]*\w|[+−-]?\b\d+(?:\.\d+)?\b/g) ?? [])
+  const markers = (text.match(/\b[a-z][\w-]*\/[\w.-]*\w|[+−-]?(?:\b\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?(?:[ \t]*[kmbt])?\b(?:[ \t]*[%％])?/g) ?? [])
     .map(value => value.replace(/^\+/, ''))
     .filter(value => finderRows.has(value) || gains.has(value));
   if (markers.length !== expected.length * 2) return false;

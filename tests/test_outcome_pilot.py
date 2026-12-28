@@ -201,6 +201,13 @@ async function failures(initial, filtered, restored) {
   const detached = 'rustdesk/rustdesk magnitudedev/magnitude dmtrKovalenko/fframes 1575 6347 1789';
   assert.deepEqual(await failures(detached, one, good + '\n6347'), ['initial', 'restore']);
   assert.deepEqual(await failures(good.replace('1,575', '11,575'), one, good), ['initial']);
+  // A percentage, scaled number, or decimal fraction is not a raw star gain.
+  for (const wrong of ['1,789%', '1,789 ％', '1,789 k', '.1789']) {
+    const wrongRow = one.replace('+1,789', wrong);
+    const wrongRows = good.replace(one, wrongRow);
+    assert.deepEqual(await failures(wrongRows, wrongRow, wrongRows),
+      ['initial', 'filter', 'restore'], wrong);
+  }
 })().catch(error => { console.error(error); process.exitCode = 1; });
 """
     subprocess.run(["node", "-e", script], cwd=run.ROOT, check=True)
