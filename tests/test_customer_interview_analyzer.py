@@ -22,6 +22,18 @@ def run_cli(tmp_path: Path, transcript: str, *args: str) -> str:
     return result.stdout
 
 
+def test_explicit_breakage_and_dislike_are_high_severity(tmp_path: Path) -> None:
+    findings = ["The invoice export is broken.", "It’s broken again.", "I hate retyping every order."]
+    controls = ["The export isn't broken.", "I don't hate the redesign.", "The chain is unbroken."]
+    transcript = "\n".join(findings + controls)
+    report = json.loads(run_cli(tmp_path, transcript, "json"))
+
+    assert report["summary"]["pain_point_count"] == len(findings)
+    assert report["pain_point_findings"] == [{"text": line, "severity": "high"} for line in findings]
+    assert set(report["key_quotes"]) == set(findings)
+    assert report["feature_requests"] == []
+
+
 def test_smart_apostrophe_negations_are_not_feature_requests(tmp_path: Path) -> None:
     transcript = (
         "I don’t want to add another dashboard.\n"
