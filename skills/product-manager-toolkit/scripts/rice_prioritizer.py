@@ -194,7 +194,7 @@ def features_with_selection(features: list[dict[str, object]], capacity: float) 
 
 
 def write_sample(path: Path) -> None:
-    with path.open("w", newline="", encoding="utf-8") as handle:
+    with path.open("x", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=["name", "reach", "impact", "confidence", "effort"])
         writer.writeheader()
         writer.writerows(SAMPLE_ROWS)
@@ -231,11 +231,11 @@ def main() -> int:
     parser.add_argument("--sample-output", default="sample_features.csv")
     args = parser.parse_args()
 
-    if args.input == "sample":
-        write_sample(Path(args.sample_output))
-        return 0
-
     try:
+        if args.input == "sample":
+            write_sample(Path(args.sample_output))
+            return 0
+
         if not math.isfinite(args.capacity):
             raise ValueError("capacity must be finite")
         if args.capacity < 0:

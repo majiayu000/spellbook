@@ -313,3 +313,18 @@ def test_json_and_csv_keep_original_feature_names(tmp_path):
     payload = json.loads(as_json.stdout)
     assert payload["features"][0]["name"] == payload["roadmap"][0]["name"] == name
     assert next(csv.DictReader(as_csv.stdout.splitlines(keepends=True)))["name"] == name
+
+
+def test_sample_preserves_an_existing_output(tmp_path: Path) -> None:
+    path = tmp_path / "sample_features.csv"
+    original = b"name,reach,impact,confidence,effort\r\nEdited feature,100,high,80%,m\r\n"
+    path.write_bytes(original)
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), "sample"], cwd=tmp_path,
+        capture_output=True, text=True, timeout=10,
+    )
+    assert path.read_bytes() == original
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert "error:" in result.stderr and "sample_features.csv" in result.stderr
+    assert "Traceback" not in result.stderr
