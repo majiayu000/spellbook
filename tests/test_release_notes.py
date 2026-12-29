@@ -145,6 +145,14 @@ class ReleaseNotesTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("needs a date", err)
 
+    def test_changelog_requires_a_real_calendar_date(self):
+        for day in ("2025-02-29", "2026-04-31", "2026-13-01", "0000-01-01"):
+            with self.subTest(day=day):
+                with self.assertRaisesRegex(release_notes.ReleaseError, "invalid calendar date"):
+                    release_notes.changelog_section(CHANGELOG.replace("2026-12-07", day), "0.2.0")
+        text = CHANGELOG.replace("2026-12-07", "2024-02-29")
+        self.assertTrue(release_notes.changelog_section(text, "0.2.0").startswith("Second release."))
+
     def test_rejects_non_release_tags(self):
         root = self.make_repo()
         for tag in ["0.2.0", "v0.2", "v0.2.0-rc1", "main"]:

@@ -13,6 +13,7 @@ GitHub release.
 from __future__ import annotations
 
 import argparse
+from datetime import date as calendar_date
 import re
 import sys
 from pathlib import Path
@@ -78,6 +79,10 @@ def changelog_section(changelog: str, version: str) -> str:
             date = heading.group("date")
             if date is None or DATE_PATTERN.fullmatch(date) is None:
                 raise ReleaseError(f"CHANGELOG heading for {version} needs a date: ## [{version}] - YYYY-MM-DD")
+            try:
+                calendar_date.fromisoformat(date)
+            except ValueError as exc:
+                raise ReleaseError(f"CHANGELOG heading for {version} has an invalid calendar date: {date}") from exc
             start = record.end()
 
     if start is None:
