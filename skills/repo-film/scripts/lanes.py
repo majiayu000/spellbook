@@ -81,10 +81,10 @@ def main():
         occupied.setdefault(L, []).append((s0, s1)); segs[i]['lane'] = L
     for c in cs:
         m = re.match(r"Merge (?:remote-tracking )?branch '([^']+)'(?: into (\S+))?", c['s'])
-        if not m: continue
+        if not m or len(c['p']) != 2: continue
         src, dst = m.group(1), m.group(2)
         if c['h'] in seg and dst: segs[seg[c['h']]]['name'] = dst
-        elif not dst and len(c['p']) > 1 and c['p'][1] in seg: segs[seg[c['p'][1]]]['name'] = src
+        if c['p'][1] in seg: segs[seg[c['p'][1]]]['name'] = src
     span_h = (cs[-1]['ts'] - cs[0]['ts']) / 3600
     fmt = '%H:%M' if span_h < 20 else '%m-%d %H:%M'
     out = []
