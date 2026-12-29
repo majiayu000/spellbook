@@ -29,15 +29,15 @@ for line in loud.splitlines():
     if line.strip().startswith(("I:", "Peak:")):
         print(line.strip())
 
-w = wave.open(str(mp4.with_suffix(".wav")))
-sr = w.getframerate()
-pcm = array.array("h")
-pcm.frombytes(w.readframes(w.getnframes()))
-left = pcm[0::2]
+with wave.open(str(mp4.with_suffix(".wav"))) as w:
+    sr = w.getframerate()
+    channels = w.getnchannels()
+    pcm = array.array("h")
+    pcm.frombytes(w.readframes(w.getnframes()))
 
 
 def level(start, end):
-    part = left[int(start * sr):int(end * sr)]
+    part = pcm[int(start * sr) * channels:int(end * sr) * channels]
     rms = math.sqrt(sum(v * v for v in part) / max(1, len(part))) / 32768
     return f"{20 * math.log10(rms):.1f} dBFS" if rms else "-inf"
 
@@ -48,8 +48,19 @@ for item in a.level:
     print(f"{name}: {level(start, end)}")
 
 if a.loop:
-    step = sum(abs(left[i] - left[i - 1]) for i in range(1000, 11000)) / 10000 / 32768
-    print(f"audio seam step {abs(left[-1] - left[0]) / 32768:.5f}, typical {step:.5f}")
+    frames = len(pcm) // channels
+    if frames:
+        def frame_step(frame, previous):
+            # A one-sided click must not be masked by the other channel.
+            return max(abs(pcm[frame * channels + ch] - pcm[previous * channels + ch])
+                       for ch in range(channels)) / 32768
+
+        stop = min(frames, 11000)
+        pairs = range(max(1, stop - 10000), stop)
+        step = sum(frame_step(i, i - 1) for i in pairs) / max(1, len(pairs))
+        print(f"audio seam step {frame_step(frames - 1, 0):.5f}, typical {step:.5f}")
+    else:
+        print("audio seam unavailable: no audio frames")
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="chrome", headless=True, args=ARGS)
         page = browser.new_page(viewport={"width": 1320, "height": 800})
