@@ -226,6 +226,17 @@ def run_eval(
     if runs_per_query < 1:
         raise ValueError("--runs-per-query must be at least 1")
 
+    # The reducer groups by exact query text. Validate labels before submitting
+    # work so completion order cannot decide the expected answer.
+    labels: dict[str, bool] = {}
+    for item in eval_set:
+        query, label = item["query"], item["should_trigger"]
+        if not isinstance(label, bool):
+            raise ValueError("should_trigger must be a JSON boolean")
+        if query in labels and labels[query] != label:
+            raise ValueError(f"conflicting should_trigger labels for {query!r}")
+        labels[query] = label
+
     results = []
 
     with ProcessPoolExecutor(max_workers=num_workers) as executor:

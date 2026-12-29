@@ -45,3 +45,34 @@ class EvalBatchTests(unittest.TestCase):
             evaluate([row], "sample", "test", 1, 1, Path("."))["summary"],
             {"passed": 1, "failed": 0, "total": 1},
         )
+
+    def test_conflicting_labels_are_rejected_before_workers_start(self):
+        for labels in ((True, False), (False, True)):
+            with self.subTest(labels=labels):
+                pool = MagicMock()
+                pool.return_value.__enter__.return_value.submit.side_effect = AssertionError("unexpected worker")
+                rows = [{"query": "same", "should_trigger": label} for label in labels]
+                with self.assertRaisesRegex(ValueError, "conflicting should_trigger"):
+                    load_run_eval(pool)(rows, "sample", "test", 1, 1, Path("."))
+                pool.assert_not_called()
+
+    def test_nonboolean_label_is_not_a_truthy_positive(self):
+        for label in ("false", 0, 1, None):
+            with self.subTest(label=label):
+                pool = MagicMock()
+                pool.return_value.__enter__.return_value.submit.side_effect = AssertionError("unexpected worker")
+                rows = [{"query": "q", "should_trigger": label}]
+                with self.assertRaisesRegex(ValueError, "JSON boolean"):
+                    load_run_eval(pool)(rows, "sample", "test", 1, 1, Path("."))
+                pool.assert_not_called()
+
+    def test_repeated_consistent_labels_still_pool_their_observations(self):
+        pool = MagicMock()
+        futures = [Future(), Future()]
+        for future in futures:
+            future.set_result(False)
+        pool.return_value.__enter__.return_value.submit.side_effect = futures
+        rows = [{"query": "same", "should_trigger": False}] * 2
+        result = load_run_eval(pool)(rows, "sample", "test", 1, 1, Path("."))
+        self.assertEqual(result["summary"], {"passed": 1, "failed": 0, "total": 1})
+        self.assertEqual(result["results"][0]["runs"], 2)
