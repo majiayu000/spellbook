@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import re
+from fractions import Fraction
 
 
 ALLOWED_RUN_PHASES = {"preflight", "final"}
@@ -309,7 +310,9 @@ def validate_run_budget(record: dict[str, object]) -> None:
         )
         if elapsed_seconds is not None and elapsed_seconds >= time_budget_seconds:
             raise ValueError("preflight budget is exhausted at the time ceiling")
-        if bounds["planned_seconds"] > time_budget_seconds - elapsed_seconds:
+        # Compare decimal seconds exactly at the inclusive budget boundary.
+        planned_time = Fraction(str(bounds["planned_seconds"]))
+        if Fraction(str(elapsed_seconds)) + planned_time > time_budget_seconds:
             raise ValueError("preflight planned tranche exceeds remaining time")
         capability_gate = record.get("capability_gate")
         dispatch_gate = record.get("thread_dispatch_gate")
