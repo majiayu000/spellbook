@@ -442,6 +442,31 @@ class ThreadsRunLogDispatchTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertFalse(log_path.exists())
 
+    def test_preflight_compares_decimal_seconds_at_the_inclusive_ceiling(self):
+        cases = [
+            ("1m", 59.7, 0.3, 0), ("1m", 59.7, 0.2999, 0),
+            ("1m", 59.7, 0.3001, 1), ("1s", 0.7, 0.30000000000000004, 1),
+            ("1s", 0, 1, 0),
+        ]
+        with TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "preflight.jsonl"
+            for limit, elapsed, planned, code in cases:
+                with self.subTest(limit=limit, elapsed=elapsed, planned=planned):
+                    bounds = dict(self.preflight_bounds(), time_budget=limit,
+                                  elapsed_seconds=elapsed, planned_seconds=planned)
+                    record = {
+                        "run_phase": "preflight", "skill": "threads", "mode": "execute_direct",
+                        "native_subagents": "available", "explicit_thread_request": True,
+                        "spawn_requirement": "required", "fallback_mode": "none",
+                        "thread_dispatch_gate": {"planned_native_threads": [{"id": "review"}]},
+                        "queue_bounds": bounds,
+                    }
+                    result = self.run_script(record, path, "--validate-only")
+                    self.assertEqual(result.returncode, code, result.stderr)
+                    if code:
+                        self.assertIn("exceeds remaining time", result.stderr)
+            self.assertFalse(path.exists())
+
     def test_rejects_preflight_without_capability_gate_fields(self):
         with TemporaryDirectory() as temp_dir:
             log_path = Path(temp_dir) / "missing-capability-gate.jsonl"
