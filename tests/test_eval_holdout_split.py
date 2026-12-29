@@ -61,3 +61,43 @@ class HoldoutSplitTests(unittest.TestCase):
         self.assertEqual((len(train), len(test)), (4, 2))
         self.assertEqual([r["should_trigger"] for r in test], [True, False])
         self.assertEqual((train, test), ns["split_eval_set"](rows, 0.4))
+
+    def test_repeat_queries_receive_one_split_and_keep_every_observation(self):
+        ns = load_loop()
+        rows = [{"query": q, "should_trigger": q != "negative", "row": i}
+                for i, q in enumerate(("alpha", "alpha", "beta", "negative", "negative"))]
+        for seed in range(12):
+            with self.subTest(seed=seed):
+                train, test = ns["split_eval_set"](rows, 0.4, seed)
+                self.assertTrue(train and test)
+                self.assertTrue({r["query"] for r in train}.isdisjoint(r["query"] for r in test))
+                self.assertCountEqual([r["row"] for r in train + test], range(len(rows)))
+
+    def test_pooled_results_still_have_a_measured_holdout(self):
+        ns = load_loop()
+        rows = [{"query": q, "should_trigger": True} for q in ("alpha", "alpha", "beta")]
+        # Production run_eval returns a single pooled result per exact text.
+        def pool(**args):
+            queries = dict.fromkeys(r["query"] for r in args["eval_set"])
+            return {"results": [{"query": q, "pass": False} for q in queries]}
+        ns["run_eval"].side_effect = pool
+        data = self.run_rows(ns, rows)
+        self.assertEqual(data["best_train_score"], "0/1")
+        self.assertEqual(data["best_test_score"], "0/1")
+        self.assertEqual(len(ns["run_eval"].call_args.kwargs["eval_set"]), 3)
+
+    def test_repeats_of_one_query_do_not_make_a_holdout(self):
+        ns = load_loop()
+        row = {"query": "alpha", "should_trigger": True}
+        with self.assertRaisesRegex(ValueError, "--holdout 0"):
+            self.run_rows(ns, [row, dict(row)])
+        ns["anthropic"].Anthropic.assert_not_called()
+        ns["run_eval"].assert_not_called()
+
+    def test_conflicting_duplicate_labels_are_rejected_before_evaluation(self):
+        ns = load_loop()
+        rows = [{"query": "alpha", "should_trigger": value} for value in (True, False)]
+        with self.assertRaisesRegex(ValueError, "conflicting should_trigger"):
+            self.run_rows(ns, rows)
+        ns["anthropic"].Anthropic.assert_not_called()
+        ns["run_eval"].assert_not_called()
