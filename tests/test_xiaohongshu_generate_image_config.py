@@ -1,9 +1,14 @@
+import base64
+import contextlib
+import io
+import json
 import importlib.util
 import os
 import sys
 import tempfile
 import types
 import unittest
+from unittest import mock
 from pathlib import Path
 
 
@@ -120,6 +125,50 @@ class XiaohongshuGenerateImageConfigTests(unittest.TestCase):
 
         self.assertIn("配置文件不存在", str(context.exception))
 
+
+
+class XiaohongshuImageDeliveryTests(unittest.TestCase):
+    # Synthetic 1x1 PNG. All transport and output file operations are mocked.
+    png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==")
+
+    def run_delivery(self, outputs, downloads):
+        module = load_script_module()
+        post = types.SimpleNamespace(status_code=200, json=lambda: {"data": {"outputs": outputs}})
+        responses = [types.SimpleNamespace(status_code=status, content=body) for status, body in downloads]
+        target = mock.mock_open()
+        with mock.patch.object(module, "get_config", return_value=("fixture", "https://lab.invalid")), \
+             mock.patch.object(module.requests, "post", create=True, return_value=post), \
+             mock.patch.object(module.requests, "get", create=True, side_effect=responses), \
+             mock.patch.object(Path, "mkdir"), mock.patch.object(module, "open", target, create=True), \
+             contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()):
+            try:
+                with mock.patch.object(sys, "argv", ["generate_image.py", "fixture", "--output", "/synthetic"]):
+                    module.main()
+                code = 0
+            except SystemExit as exc:
+                code = exc.code
+        report = json.loads(out.getvalue().splitlines()[-1])
+        return code, report, target
+
+    def test_unusable_download_does_not_create_a_png(self):
+        for status, body in [(403, b"expired"), (500, self.png), (206, self.png), (200, b"<html>error</html>"), (200, b"")]:
+            with self.subTest(status=status, size=len(body)):
+                code, report, target = self.run_delivery(["https://assets.invalid/p"], [(status, body)])
+                self.assertEqual((code, report["success"]), (1, False))
+                target.assert_not_called()
+
+    def test_later_valid_output_still_delivered(self):
+        outputs = ["https://assets.invalid/missing", "https://assets.invalid/good"]
+        code, report, target = self.run_delivery(outputs, [(404, b"not found"), (200, self.png)])
+        self.assertEqual((code, report["success"], report["count"]), (0, True, 1))
+        self.assertTrue(report["files"][0].endswith("_1_2.png"))
+        target.return_value.write.assert_called_once_with(self.png)
+
+    def test_inline_png_preserved(self):
+        output = "data:image/png;base64," + base64.b64encode(self.png).decode("ascii")
+        code, report, target = self.run_delivery([output], [])
+        self.assertEqual((code, report["success"], report["count"]), (0, True, 1))
+        target.return_value.write.assert_called_once_with(self.png)
 
 if __name__ == "__main__":
     unittest.main()
