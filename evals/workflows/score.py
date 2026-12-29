@@ -69,7 +69,9 @@ def differences(expected: dict, answer: object) -> list[str]:
         else:
             if [r[0] for r in rows] != [r[0] for r in expected["ranking"]]:
                 errors.append("order")
-            if dict(rows) != dict(expected["ranking"]):
+            # Stable grouping keeps each score for repeated feature names while
+            # leaving a pure reordering of distinct names as an order error.
+            if sorted(rows, key=lambda r: r[0]) != sorted(expected["ranking"], key=lambda r: r[0]):
                 errors.append("scores")
     for field in expected.keys() - {"ranking"}:
         value = answer.get(field)

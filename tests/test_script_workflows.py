@@ -102,3 +102,14 @@ def test_workflow_checks_original_answer_bytes(tmp_path, monkeypatch, original, 
     (dest / "onboarding-1-request.txt").write_bytes(answer.replace(original, edited).encode("utf-8"))
     with pytest.raises(ValueError, match="Answer changed"):
         score.score(dest)
+
+
+def test_ranking_checks_every_score_for_repeated_feature_names():
+    target = score.priorities({"capacity": "1", "csv": [
+        "name,reach,impact,confidence,effort", "Sync,9,1,1,1", "Sync,3,1,1,1",
+    ]})
+    assert score.differences(target, target) == []
+    wrong = dict(target, ranking=[["Sync", 0], ["Sync", 3]])
+    assert score.differences(target, wrong) == ["scores"]
+    swapped = dict(target, ranking=[["Sync", 3], ["Sync", 9]])
+    assert score.differences(target, swapped) == ["scores"]
