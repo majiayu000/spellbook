@@ -7,6 +7,7 @@
 import json
 import sys
 import os
+import tempfile
 from pathlib import Path
 from datetime import datetime
 from collections import Counter
@@ -25,8 +26,15 @@ def _load_db() -> dict:
 
 def _save_db(db: dict):
     DB_DIR.mkdir(parents=True, exist_ok=True)
-    with open(DB_FILE, "w", encoding="utf-8") as f:
-        json.dump(db, f, ensure_ascii=False, indent=2)
+    # Keep the previous database readable until the complete replacement closes.
+    target = DB_FILE.resolve()
+    with tempfile.TemporaryDirectory(dir=target.parent) as staging:
+        pending = Path(staging) / "feeds.json"
+        with pending.open("w", encoding="utf-8") as f:
+            json.dump(db, f, ensure_ascii=False, indent=2)
+        if target.exists():
+            pending.chmod(target.stat().st_mode)
+        os.replace(pending, target)
 
 
 def _analysis_list_error(feed: dict):

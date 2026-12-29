@@ -1,9 +1,12 @@
+import errno
 import json
+import runpy
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "skills/xiaohongshu/scripts/feed_database.py"
@@ -113,6 +116,25 @@ class FeedDatabaseCountsTests(unittest.TestCase):
         self.assertNotIn("top_tags", error)
         self.assertFalse(self.db.with_name("summary.md").exists())
         self.assertEqual(self.db.read_bytes(), before)
+
+    def test_interrupted_save_keeps_last_complete_database(self):
+        self.assertEqual(self.add(likes=4).returncode, 0)
+        before = self.db.read_bytes()
+        save = runpy.run_path(str(SCRIPT))["_save_db"]
+        def partial_dump(data, handle, **kwargs):
+            handle.write('{"feeds":')
+            raise OSError(errno.ENOSPC, "simulated full disk")
+
+        with patch.dict(save.__globals__, DB_DIR=self.db.parent, DB_FILE=self.db):
+            with patch.object(json, "dump", side_effect=partial_dump):
+                with self.assertRaises(OSError) as raised:
+                    save({"feeds": []})
+        self.assertEqual(raised.exception.errno, errno.ENOSPC)
+        self.assertEqual(self.db.read_bytes(), before)
+        self.assertEqual(list(self.db.parent.iterdir()), [self.db])
+        result = self.cli("get", "fixture")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["likes"], 4)
 
     def test_counts_remain_optional(self):
         result = self.add()
