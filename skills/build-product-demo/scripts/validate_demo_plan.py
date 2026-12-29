@@ -350,14 +350,24 @@ def validate_plan(plan: object) -> list[str]:
     return errors
 
 
+def unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    """Reject conflicting interpretations before validating a beat plan."""
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate plan field {key!r}")
+        result[key] = value
+    return result
+
+
 def main() -> int:
     args = parse_cli_args()
     try:
-        plan = json.loads(args.plan.read_text(encoding="utf-8"))
+        plan = json.loads(args.plan.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
     except FileNotFoundError:
         print(f"error: plan not found: {args.plan}", file=sys.stderr)
         return 2
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError) as exc:
         print(f"error: cannot read plan: {exc}", file=sys.stderr)
         return 2
 
