@@ -229,6 +229,14 @@ def main() -> int:
     logo = Path(args.logo) if args.logo else source_image if args.text and args.image else None
 
     try:
+        # Check the whole bundle before publishing any card, including aliases.
+        for source in (source_image, logo):
+            if source is None or not source.exists():
+                continue
+            for filename in (*OUTPUTS, "meta-tags.txt"):
+                target = output_dir / filename
+                if target.exists() and source.samefile(target):
+                    raise ValueError(f"output {target} would overwrite input {source}")
         for filename, size in OUTPUTS.items():
             image = make_image(
                 size,
