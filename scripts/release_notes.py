@@ -22,6 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TAG_PATTERN = re.compile(r"v(\d+\.\d+\.\d+)")
 HEADING_PATTERN = re.compile(r"^## \[(?P<name>[^\]]+)\](?: - (?P<date>\S+))?\s*$")
+COMMENT_START = re.compile(r"^ {0,3}<!--")
 FENCE_PATTERN = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 # str.splitlines() boundaries, including Unicode separators and atomic CRLF.
 LINE_PATTERN = re.compile(r"([^\r\n\v\f\x1c-\x1e\x85\u2028\u2029]*)(?:\r\n|[\r\n\v\f\x1c-\x1e\x85\u2028\u2029]|\Z)")
@@ -52,10 +53,15 @@ def changelog_section(changelog: str, version: str) -> str:
     start = None
     end = None
     fence = None
+    in_comment = False
     for record in LINE_PATTERN.finditer(changelog):
         if record.start() == len(changelog):
             break
         line = record.group(1)
+        if fence is None and (in_comment or COMMENT_START.match(line)):
+            # Commented templates are not release headings or fence delimiters.
+            in_comment = "-->" not in line
+            continue
         delimiter = FENCE_PATTERN.match(line)
         if delimiter:
             marker, rest = delimiter.groups()
