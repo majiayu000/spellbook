@@ -191,6 +191,19 @@ class SkillDependencyChecksTests(unittest.TestCase):
 
             self.assertEqual(self.validate_demo_skill(root), [])
 
+    def test_literal_hash_in_include_name_is_not_an_inline_comment(self):
+        for declared, decoy in (("requests", "PyYAML"), ("PyYAML", "requests")):
+            with self.subTest(declared=declared), TemporaryDirectory() as temp_dir:
+                root = Path(temp_dir)
+                skill_dir = self.write_demo_skill(root, "import requests\n", "-r base#pins.txt # note\n")
+                (skill_dir / "base#pins.txt").write_text(declared + "\n", encoding="utf-8")
+                (skill_dir / "base").write_text(decoy + "\n", encoding="utf-8")
+
+                expected = [] if declared == "requests" else [
+                    format_error("skills/demo-skill/requirements.txt is missing script package declaration(s): requests")
+                ]
+                self.assertEqual(self.validate_demo_skill(root), expected)
+
     def test_quoted_requirements_include_file_satisfies_dependency(self):
         with TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
