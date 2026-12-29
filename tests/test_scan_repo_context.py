@@ -39,6 +39,30 @@ class TestScanRepoContext(unittest.TestCase):
                         self.assertIn("repository root must be a directory", result.stderr)
                         self.assertIn(str(target), result.stderr)
 
+    def test_scaffold_source_sample_prunes_ignored_subtrees(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            packages = root / "packages"
+            for ignored in ("node_modules", "dist"):
+                nested = packages / ignored / "example"
+                nested.mkdir(parents=True)
+                (nested / "ignored.js").write_text("// fixture\n", encoding="utf-8")
+
+            for count in (0, 1, 7):
+                for index in range(count):
+                    (packages / f"source{index}.js").touch()
+                with self.subTest(count=count):
+                    result = scan("agentsmd-scaffold", ("--json",), root)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    candidates = json.loads(result.stdout)["scoped_agent_candidates"]
+                    if count == 0:
+                        self.assertEqual(candidates, [])
+                    else:
+                        self.assertEqual([c["path"] for c in candidates], ["packages/AGENTS.md"])
+                        self.assertEqual(candidates[0]["signals"], {
+                            "children": count, "source_files_sampled": min(count, 5),
+                        })
+
     def test_empty_and_populated_directories_still_scan(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

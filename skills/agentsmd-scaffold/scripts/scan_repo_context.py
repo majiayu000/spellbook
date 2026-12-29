@@ -208,7 +208,7 @@ def top_level_source_file_count(root: Path, dirname: str) -> int:
     if not directory.is_dir():
         return 0
     count = 0
-    for path in directory.rglob("*"):
+    for path in iter_files(directory):
         if path.is_file() and path.suffix in SOURCE_EXTENSIONS:
             count += 1
             if count >= 5:
