@@ -249,6 +249,9 @@ def main() -> int:
         print(json.dumps({"features": features_with_selection(features, args.capacity), "roadmap": roadmap(features, args.capacity)}, indent=2, allow_nan=False))
     elif args.output == "csv":
         ranked = features_with_selection(features, args.capacity)
+        # The CSV writer emits its own line endings, including inside quoted names.
+        if hasattr(sys.stdout, "reconfigure"):
+            sys.stdout.reconfigure(newline="")
         writer = csv.DictWriter(sys.stdout, fieldnames=list(ranked[0]))
         writer.writeheader()
         writer.writerows(ranked)

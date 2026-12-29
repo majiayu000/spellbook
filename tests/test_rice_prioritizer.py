@@ -328,3 +328,24 @@ def test_sample_preserves_an_existing_output(tmp_path: Path) -> None:
     assert result.stdout == ""
     assert "error:" in result.stderr and "sample_features.csv" in result.stderr
     assert "Traceback" not in result.stderr
+
+
+def test_csv_round_trips_windows_stdout_without_extra_carriage_returns(tmp_path: Path) -> None:
+    path = tmp_path / "features.csv"
+    name = "Import\r\npreview"
+    with path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(VALID_ROW))
+        writer.writeheader()
+        writer.writerow({**VALID_ROW, "name": name})
+    # Force Windows text-stream semantics so this regression also runs on Linux.
+    result = subprocess.run(
+        [sys.executable, "-c",
+         "import runpy, sys; sys.stdout.reconfigure(newline='\\r\\n'); "
+         "sys.argv.pop(0); runpy.run_path(sys.argv[0], run_name='__main__')",
+         str(SCRIPT), str(path), "--output", "csv"],
+        capture_output=True, check=False, timeout=10,
+    )
+    assert result.returncode == 0, result.stderr
+    rows = list(csv.reader(result.stdout.decode("utf-8").splitlines(keepends=True)))
+    assert len(rows) == 2
+    assert rows[1][0] == name
