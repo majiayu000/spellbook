@@ -90,3 +90,25 @@ async def test_create_duplicate_email(
     response = await client.post("/api/v1/users", json=user_data)
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "CONFLICT"
+
+
+@pytest.mark.asyncio
+async def test_null_patch_preserves_stored_user(client: AsyncClient) -> None:
+    created = await client.post(
+        "/api/v1/users", json={"email": "patch-null@example.org", "name": "Original"}
+    )
+    assert created.status_code == 201
+    before = created.json()
+    path = f"/api/v1/users/{before['id']}"
+
+    for invalid in ({"name": None}, {"email": None}, {"name": "Changed", "email": None}):
+        assert (await client.patch(path, json=invalid)).status_code == 422
+        fetched = await client.get(path)
+        assert fetched.status_code == 200
+        assert fetched.json() == before
+
+    assert (await client.patch(path, json={})).status_code == 200
+    valid = await client.patch(path, json={"name": "Changed"})
+    assert valid.status_code == 200
+    assert valid.json()["email"] == before["email"]
+    assert valid.json()["name"] == "Changed"

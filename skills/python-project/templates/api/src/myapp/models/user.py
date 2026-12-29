@@ -1,9 +1,11 @@
 """User models."""
 
 from datetime import datetime
+from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic.json_schema import SkipJsonSchema
 
 
 class UserBase(BaseModel):
@@ -20,8 +22,17 @@ class UserCreate(UserBase):
 class UserUpdate(BaseModel):
     """Request model for updating a user."""
 
-    email: EmailStr | None = None
-    name: str | None = Field(default=None, min_length=2, max_length=100)
+    email: EmailStr | SkipJsonSchema[None] = Field(default_factory=lambda: None)
+    name: Annotated[str, Field(min_length=2, max_length=100)] | SkipJsonSchema[None] = Field(
+        default_factory=lambda: None
+    )
+
+    @field_validator("email", "name")
+    @classmethod
+    def reject_explicit_null(cls, value: str | None) -> str:
+        if value is None:
+            raise ValueError("omit the field to leave it unchanged")
+        return value
 
 
 class User(UserBase):
