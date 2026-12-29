@@ -60,11 +60,13 @@ function resolveAsset(ref, baseDir) {
   return candidates.find((candidate) => fs.existsSync(candidate) && fs.statSync(candidate).isFile()) ?? null;
 }
 
-function toDataUri(filePath) {
+function toDataUri(filePath, ref) {
   const ext = path.extname(filePath).toLowerCase();
   const mime = mimeTypes[ext] ?? "application/octet-stream";
   const data = fs.readFileSync(filePath).toString("base64");
-  return `data:${mime};base64,${data}`;
+  const fragmentAt = ref.indexOf("#");
+  const fragment = fragmentAt === -1 ? "" : ref.slice(fragmentAt);
+  return `data:${mime};base64,${data}${fragment}`;
 }
 
 function inlineAssetReferences(text, baseDir) {
@@ -73,7 +75,7 @@ function inlineAssetReferences(text, baseDir) {
     if (!filePath) {
       return match;
     }
-    return `url(${quote}${toDataUri(filePath)}${quote})`;
+    return `url(${quote}${toDataUri(filePath, ref.trim())}${quote})`;
   });
   output = output.replace(
     /(["'])(\/?[^"']+\.(?:avif|gif|ico|jpe?g|mp3|mp4|otf|png|svg|ttf|webm|webp|woff2?)(?:[?#][^"']*)?)\1/gi,
@@ -82,7 +84,7 @@ function inlineAssetReferences(text, baseDir) {
       if (!filePath) {
         return match;
       }
-      return `${quote}${toDataUri(filePath)}${quote}`;
+      return `${quote}${toDataUri(filePath, ref)}${quote}`;
     }
   );
   return output;
@@ -96,7 +98,7 @@ function inlineHtmlAssetAttributes(text) {
       if (!filePath) {
         return match;
       }
-      return `${attribute}=${openQuote}${toDataUri(filePath)}${closeQuote}`;
+      return `${attribute}=${openQuote}${toDataUri(filePath, ref)}${closeQuote}`;
     }
   );
 }
