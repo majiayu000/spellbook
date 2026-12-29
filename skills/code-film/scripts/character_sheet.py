@@ -23,7 +23,7 @@ with sync_playwright() as p:
     page.on("pageerror", lambda e: logs.append(str(e)))
     page.on("console", lambda m: logs.append(m.text) if m.type == "error" else None)
     page.route("**/three.min.js", lambda r: r.fulfill(path=str(SKILL / "assets/vendor/three.min.js"), content_type="application/javascript"))
-    page.goto(f"file://{html}?render=1")
+    page.goto(f"{html.as_uri()}?render=1")
     try:
         page.wait_for_function("window.__ready===true", timeout=60000)
     except Exception:

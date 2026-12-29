@@ -33,7 +33,7 @@ with sync_playwright() as p:
     browser = p.chromium.launch(channel="chrome", headless=True, args=ARGS)
     page = browser.new_page(viewport={"width": 1320, "height": 800})
     page.route("**/three.min.js", lambda r: r.fulfill(path=str(SKILL / "assets/vendor/three.min.js"), content_type="application/javascript"))
-    page.goto(f"file://{html}?render=1")
+    page.goto(f"{html.as_uri()}?render=1")
     page.wait_for_function("window.__ready===true", timeout=60000)
     dur = page.evaluate("window.__film.dur")
     audio = page.evaluate("() => window.getAudio()")
