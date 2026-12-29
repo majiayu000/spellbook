@@ -13,15 +13,17 @@ export class InMemoryExampleRepository implements ExampleRepository {
   private store = new Map<string, Example>();
 
   async findById(id: string): Promise<Example | null> {
-    return this.store.get(id) ?? null;
+    const example = this.store.get(id);
+    return example === undefined ? null : structuredClone(example);
   }
 
   async findAll(): Promise<Example[]> {
-    return Array.from(this.store.values());
+    return Array.from(this.store.values(), (example) => structuredClone(example));
   }
 
   async save(example: Example): Promise<Example> {
-    this.store.set(example.id, example);
+    // Keep caller-owned values (including Date objects) outside the store.
+    this.store.set(example.id, structuredClone(example));
     return example;
   }
 
