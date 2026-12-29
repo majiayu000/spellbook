@@ -79,6 +79,45 @@ class BenchmarkWorkspaceTests(unittest.TestCase):
         self.assertEqual([(r["configuration"], r["result"]["tokens"]) for r in report["runs"]],
                          [("old_skill", 4)])
 
+    def assert_disjoint(self, report, count=2):
+        self.assertEqual(len(report["metadata"]["evals_run"]), count)
+        self.assertIsNone(report["metadata"]["runs_per_configuration"])
+        self.assertEqual(report["run_summary"]["delta"],
+                         dict.fromkeys(("pass_rate", "time_seconds", "tokens")))
+
+    def test_incomplete_metadata_keeps_numbered_eval_ids(self):
+        self.grade(self.root / "eval-1" / "with_skill", 1, 12)
+        case = self.root / "eval-9"
+        self.grade(case / "without_skill", 0, 20)
+        for metadata in ('{"eval_name":"format"}', '{', 'null', '{"eval_id":null}'):
+            with self.subTest(metadata=metadata):
+                (case / "eval_metadata.json").write_text(metadata, encoding="utf-8")
+                report = self.report()
+                self.assertEqual(report["metadata"]["evals_run"], [1, 9])
+                self.assert_disjoint(report)
+
+    def test_valid_numeric_metadata_still_overrides_directory_id(self):
+        case = self.root / "eval-9"
+        self.grade(case / "with_skill", 1, 12)
+        (case / "eval_metadata.json").write_text('{"eval_id":17.0}', encoding="utf-8")
+        self.assertEqual(self.report()["metadata"]["evals_run"], [17])
+
+    def test_named_fallback_cannot_claim_later_explicit_or_directory_id(self):
+        # The named case sorts first. IDs 0 and 1 are already claimed by
+        # later cases, and their grades are not baselines for this one.
+        named = self.root / "anonymous"
+        self.grade(named / "with_skill", 1, 12)
+        (named / "eval_metadata.json").write_text("{}", encoding="utf-8")
+        self.grade(self.root / "eval-0" / "without_skill", 0, 20)
+        later = self.root / "review"
+        self.grade(later / "without_skill", 0, 20)
+        (later / "eval_metadata.json").write_text('{"eval_id":1}', encoding="utf-8")
+        report = self.report()
+        self.assert_disjoint(report, 3)
+        self.assertEqual(report["metadata"]["evals_run"], [0, 1, 2])
+        self.assertEqual([(r["eval_id"], r["configuration"]) for r in report["runs"]],
+                         [(2, "with_skill"), (0, "without_skill"), (1, "without_skill")])
+
     def test_unmarked_eval_backup_cannot_inflate_report(self):
         self.grade(self.root / "eval-12" / "with_skill", 0, 10)
         self.grade(self.root / "eval-12" / "without_skill", 0, 10)

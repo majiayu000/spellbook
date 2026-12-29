@@ -126,19 +126,32 @@ def load_run_results(benchmark_dir: Path) -> dict:
 
     results: dict[str, list] = {}
 
-    for eval_idx, eval_dir in enumerate(eval_dirs):
+    # Reserve declared and directory IDs first. A fallback based on discovery
+    # order must never turn distinct cases into a matched comparison.
+    case_ids = {}
+    for eval_dir in eval_dirs:
+        numeric = re.fullmatch(r"eval-([0-9]+)", eval_dir.name)
+        case_id = int(numeric[1]) if numeric else None
         metadata_path = eval_dir / "eval_metadata.json"
         if metadata_path.exists():
             try:
                 with open(metadata_path) as mf:
-                    eval_id = json.load(mf).get("eval_id", eval_idx)
-            except (json.JSONDecodeError, OSError):
-                eval_id = eval_idx
-        else:
-            try:
-                eval_id = int(eval_dir.name.split("-")[1])
-            except ValueError:
-                eval_id = eval_idx
+                    metadata = json.load(mf)
+                declared = metadata.get("eval_id") if isinstance(metadata, dict) else None
+                if type(declared) is int or (type(declared) is float and math.isfinite(declared)):
+                    case_id = declared
+            except (ValueError, OSError):
+                pass
+        case_ids[eval_dir] = case_id
+
+    reserved = set(case_ids.values())
+    for eval_idx, eval_dir in enumerate(eval_dirs):
+        eval_id = case_ids[eval_dir]
+        if eval_id is None:
+            eval_id = eval_idx
+            while eval_id in reserved:
+                eval_id += 1
+            reserved.add(eval_id)
 
         # Discover config directories dynamically rather than hardcoding names
         for config_dir in sorted(eval_dir.iterdir()):
