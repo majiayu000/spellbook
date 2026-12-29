@@ -16,6 +16,10 @@ import anthropic
 from scripts.utils import parse_skill_md
 
 
+class InvalidGeneratedDescription(ValueError):
+    """The model did not return a usable skill description."""
+
+
 def improve_description(
     client: anthropic.Anthropic,
     skill_name: str,
@@ -128,7 +132,7 @@ Please respond with only the new description text in <new_description> tags, not
         if block.type == "thinking":
             thinking_text = block.thinking
         elif block.type == "text":
-            text = block.text
+            text += block.text
 
     # Parse out the <new_description> tags
     match = re.search(r"<new_description>(.*?)</new_description>", text, re.DOTALL)
@@ -168,7 +172,7 @@ Please respond with only the new description text in <new_description> tags, not
             if block.type == "thinking":
                 shorten_thinking = block.thinking
             elif block.type == "text":
-                shorten_text = block.text
+                shorten_text += block.text
 
         match = re.search(r"<new_description>(.*?)</new_description>", shorten_text, re.DOTALL)
         shortened = match.group(1).strip().strip('"') if match else shorten_text.strip().strip('"')
@@ -179,6 +183,12 @@ Please respond with only the new description text in <new_description> tags, not
         transcript["rewrite_description"] = shortened
         transcript["rewrite_char_count"] = len(shortened)
         description = shortened
+
+    description = description.strip()
+    if not description:
+        raise InvalidGeneratedDescription("model returned an empty description")
+    if len(description) > 1024:
+        raise InvalidGeneratedDescription("rewritten description exceeds the 1024-character limit")
 
     transcript["final_description"] = description
 
@@ -217,15 +227,18 @@ def main():
         print(f"Score: {eval_results['summary']['passed']}/{eval_results['summary']['total']}", file=sys.stderr)
 
     client = anthropic.Anthropic()
-    new_description = improve_description(
-        client=client,
-        skill_name=name,
-        skill_content=content,
-        current_description=current_description,
-        eval_results=eval_results,
-        history=history,
-        model=args.model,
-    )
+    try:
+        new_description = improve_description(
+            client=client,
+            skill_name=name,
+            skill_content=content,
+            current_description=current_description,
+            eval_results=eval_results,
+            history=history,
+            model=args.model,
+        )
+    except InvalidGeneratedDescription as exc:
+        parser.exit(1, f"Error: {exc}\n")
 
     if args.verbose:
         print(f"Improved: {new_description}", file=sys.stderr)
