@@ -13,6 +13,7 @@ Example:
 import fnmatch
 import importlib.util
 import sys
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -147,15 +148,22 @@ def package_skill(skill_path, output_dir=None):
         package_entries = collect_package_entries(skill_path)
         # Reproducible source trees can have Unix-epoch mtimes. ZIP's
         # DOS timestamp starts in 1980; clamp only unrepresentable dates.
-        with zipfile.ZipFile(
-            skill_filename, 'w', zipfile.ZIP_DEFLATED, strict_timestamps=False
-        ) as zipf:
-            for file_path, arcname in package_entries:
-                # A repeat build inside the skill tree discovers its previous output.
-                if file_path == skill_filename:
-                    continue
-                zipf.write(file_path, arcname)
-                print(f"  Added: {arcname}")
+        # Stage on the same filesystem so a failed member read or ZIP close
+        # leaves the last complete package (or its previous absence) intact.
+        with tempfile.TemporaryDirectory(dir=output_path) as staging:
+            staged = Path(staging) / skill_filename.name
+            with zipfile.ZipFile(
+                staged, 'w', zipfile.ZIP_DEFLATED, strict_timestamps=False
+            ) as zipf:
+                for file_path, arcname in package_entries:
+                    # A repeat build inside the skill tree discovers its previous output.
+                    if file_path == skill_filename:
+                        continue
+                    zipf.write(file_path, arcname)
+                    print(f"  Added: {arcname}")
+            if skill_filename.is_file() and not skill_filename.is_symlink():
+                staged.chmod(skill_filename.stat().st_mode & 0o777)
+            staged.replace(skill_filename)
 
         print(f"\n✅ Successfully packaged skill to: {skill_filename}")
         return skill_filename
