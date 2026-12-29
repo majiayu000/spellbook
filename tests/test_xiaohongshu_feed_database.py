@@ -136,6 +136,25 @@ class FeedDatabaseCountsTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout)["likes"], 4)
 
+    def test_no_positive_likes_means_ratio_is_unavailable(self):
+        self.assertEqual(self.add(likes=0, favorites=4).returncode, 0)
+        result = self.cli("analyze")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        engagement = json.loads(result.stdout)["engagement"]
+        self.assertIsNone(engagement["avg_fav_like_ratio"])
+        self.assertEqual(engagement["avg_favorites"], 4)
+        report = self.db.with_name("summary.md").read_text(encoding="utf-8")
+        self.assertIn("| 收藏/赞比 | 不适用（无点赞数大于 0 的笔记） |", report)
+
+    def test_zero_measured_ratio_stays_numeric(self):
+        self.assertEqual(self.add(likes=8, favorites=0).returncode, 0)
+        self.assertEqual(self.add(feed_id="skipped", likes=0, favorites=3).returncode, 0)
+        result = self.cli("analyze")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["engagement"]["avg_fav_like_ratio"], 0.0)
+        report = self.db.with_name("summary.md").read_text(encoding="utf-8")
+        self.assertIn("| 收藏/赞比 | 0.0 |", report)
+
     def test_counts_remain_optional(self):
         result = self.add()
         self.assertEqual(result.returncode, 0, result.stderr)
