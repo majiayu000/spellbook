@@ -146,6 +146,19 @@ def icon_sizes(icon_type: str) -> dict[str, int]:
     raise ValueError("icon_type must be one of: favicon, app, all")
 
 
+def check_source_outputs(source: Path, output_dir: Path, icon_type: str) -> None:
+    # Preflight the entire selected bundle before generating even its first icon.
+    names = [*icon_sizes(icon_type), "html-tags.txt"]
+    if icon_type in {"favicon", "all"}:
+        names.append("favicon.ico")
+    if icon_type in {"app", "all"}:
+        names.append("site.webmanifest")
+    for name in names:
+        target = output_dir / name
+        if target.exists() and source.samefile(target):
+            raise ValueError(f"output {target} would overwrite input {source}")
+
+
 def default_emoji_background(filename: str, requested: tuple[int, int, int, int] | None) -> tuple[int, int, int, int]:
     if requested is not None:
         return requested
@@ -303,10 +316,11 @@ def main() -> int:
         else:
             if len(args.paths) < 2:
                 raise ValueError("usage: generate_favicons.py <source_image> <output_dir> [icon_type]")
-            with Image.open(args.paths[0]) as image:
-                source_image = ImageOps.exif_transpose(image)
-            output_dir = Path(args.paths[1])
+            source_path, output_dir = map(Path, args.paths[:2])
             icon_type = args.paths[2] if len(args.paths) > 2 else "all"
+            check_source_outputs(source_path, output_dir, icon_type)
+            with Image.open(source_path) as image:
+                source_image = ImageOps.exif_transpose(image)
             written = generate_icons(output_dir, icon_type, source_image, None, None, (0, 0, 0, 0), (17, 24, 39, 255))
         if args.validate:
             validate_icons(output_dir, icon_type)
