@@ -20,6 +20,43 @@ class OptimizationReportTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
 
+    def test_named_input_survives_aliased_output(self):
+        from tempfile import TemporaryDirectory
+
+        raw = json.dumps({"history": [{"iteration": 1}]}).encode("utf-8")
+        with TemporaryDirectory() as root:
+            source = Path(root) / "loop.json"
+            source.write_bytes(raw)
+            alias = source.with_name("alias.json")
+            targets = [str(source), f"{source.parent}/./{source.name}"]
+            try:
+                alias.hardlink_to(source)
+            except OSError:
+                pass  # Some filesystems do not support hard links.
+            else:
+                targets.append(str(alias))
+
+            for target in targets:
+                with self.subTest(target=target):
+                    source.write_bytes(raw)
+                    result = subprocess.run(
+                        [sys.executable, str(SCRIPT), str(source), "-o", target],
+                        capture_output=True, text=True, timeout=15,
+                    )
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertIn("must not overwrite input JSON", result.stderr)
+                    self.assertEqual(source.read_bytes(), raw)
+
+            output = source.with_suffix(".html")
+            source.write_bytes(raw)
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), str(source), "-o", str(output)],
+                capture_output=True, text=True, timeout=15,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue(output.read_bytes().startswith(b"<!DOCTYPE html>"))
+            self.assertEqual(source.read_bytes(), raw)
+
     def test_live_summary_tracks_the_highlighted_attempt(self):
         from runpy import run_path
 

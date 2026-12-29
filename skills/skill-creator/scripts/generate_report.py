@@ -322,6 +322,11 @@ def main():
     parser.add_argument("--skill-name", default="", help="Skill name to include in the report title")
     args = parser.parse_args()
 
+    if args.input != "-" and args.output:
+        target = Path(args.output)
+        if target.exists() and target.samefile(args.input):
+            parser.error("output HTML must not overwrite input JSON")
+
     if args.input == "-":
         data = json.load(sys.stdin)
     else:
