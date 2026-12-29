@@ -119,7 +119,7 @@ def load_run_results(benchmark_dir: Path) -> dict:
     runs_dir = benchmark_dir / "runs"
     search_dir = runs_dir if runs_dir.is_dir() else benchmark_dir
     eval_dirs = sorted(path for path in search_dir.glob("*") if path.is_dir()
-                       and (path.name.startswith("eval-") or (path / "eval_metadata.json").is_file()))
+                       and (re.fullmatch(r"eval-[0-9]+", path.name) or (path / "eval_metadata.json").is_file()))
     if not eval_dirs:
         print(f"No eval directories found in {benchmark_dir} or {benchmark_dir / 'runs'}")
         return {}
