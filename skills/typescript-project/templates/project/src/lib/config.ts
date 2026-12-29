@@ -23,10 +23,18 @@ function getEnvNumber(key: string, defaultValue: number): number {
   return num;
 }
 
+function getLogLevel(): 'debug' | 'info' | 'warn' | 'error' {
+  const level = getEnv('LOG_LEVEL', 'info');
+  if (level === 'debug' || level === 'info' || level === 'warn' || level === 'error') {
+    return level;
+  }
+  throw new Error('LOG_LEVEL must be debug, info, warn, or error');
+}
+
 export const config = {
   env: getEnv('NODE_ENV', 'development') as 'development' | 'staging' | 'production',
   port: getEnvNumber('PORT', 3000),
-  logLevel: getEnv('LOG_LEVEL', 'info') as 'debug' | 'info' | 'warn' | 'error',
+  logLevel: getLogLevel(),
 
   // LiteLLM proxy configuration
   llm: {
