@@ -79,6 +79,18 @@ class BenchmarkWorkspaceTests(unittest.TestCase):
         self.assertEqual([(r["configuration"], r["result"]["tokens"]) for r in report["runs"]],
                          [("old_skill", 4)])
 
+    def test_unmarked_eval_backup_cannot_inflate_report(self):
+        self.grade(self.root / "eval-12" / "with_skill", 0, 10)
+        self.grade(self.root / "eval-12" / "without_skill", 0, 10)
+        self.grade(self.root / "eval-12-copy" / "with_skill", 1, 500)
+
+        report = self.report()
+        self.assertEqual(len(report["runs"]), 2)
+        self.assertEqual(report["metadata"]["evals_run"], [12])
+        self.assertEqual(report["metadata"]["runs_per_configuration"], 1)
+        self.assertEqual(report["run_summary"]["delta"]["pass_rate"], "+0.00")
+        self.assertEqual(report["run_summary"]["with_skill"]["tokens"]["mean"], 10)
+
     def test_numbered_runs_never_borrow_or_double_count_shared_grades(self):
         config = self.root / "eval-1" / "with_skill"
         self.grade(config, 1, 1000)
