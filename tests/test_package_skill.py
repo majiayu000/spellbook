@@ -59,6 +59,27 @@ class PackageSkillTests(unittest.TestCase):
         )
         return skill_path
 
+    def test_packager_rejects_blank_required_metadata(self):
+        for field in ("name", "description"):
+            for blank in ('""', '"   "'):
+                with self.subTest(field=field, blank=blank), TemporaryDirectory() as temp_dir:
+                    root = Path(temp_dir)
+                    skill = self.make_skill(root)
+                    values = {"name": "safe-skill", "description": "Useful description."}
+                    values[field] = blank
+                    (skill / "SKILL.md").write_text(
+                        f"---\nname: {values['name']}\ndescription: {values['description']}\n---\n",
+                        encoding="utf-8",
+                    )
+                    output = root / "dist"
+                    result = subprocess.run(
+                        [sys.executable, str(PACKAGE_SKILL_SCRIPT), str(skill), str(output)],
+                        capture_output=True, text=True, timeout=10,
+                    )
+                    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                    self.assertIn(f"{field.capitalize()} must not be blank", result.stdout)
+                    self.assertFalse(output.exists())
+
     def test_packages_regular_files(self):
         with TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
