@@ -222,7 +222,7 @@ if (ffExit !== 0) {
   await done(1);
 }
 
-if (audio) await run(FF, ['-y', '-loglevel', 'error', '-i', silent, '-ss', String(from), '-i', audio, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', OUT]);
+if (audio) await run(FF, ['-y', '-loglevel', 'error', '-i', silent, '-ss', String(from), '-i', audio, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-af', 'apad', '-shortest', '-movflags', '+faststart', OUT]);
 else await run(FF, ['-y', '-loglevel', 'error', '-i', silent, '-c', 'copy', OUT]);
 execFileSync('rm', ['-f', silent]);
 // Loudness: offline synths come out quiet or uneven; bring the mix to a target (two-pass loudnorm, video copied untouched).
