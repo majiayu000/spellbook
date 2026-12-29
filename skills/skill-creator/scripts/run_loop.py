@@ -43,6 +43,13 @@ def split_eval_set(eval_set: list[dict], holdout: float, seed: int = 42) -> tupl
     test_set = trigger[:n_trigger_test] + no_trigger[:n_no_trigger_test]
     train_set = trigger[n_trigger_test:] + no_trigger[n_no_trigger_test:]
 
+    # A singleton in each stratum otherwise moves every query into holdout.
+    # Keep a real training observation and honor the requested test split.
+    if test_set and not train_set:
+        if len(test_set) == 1:
+            raise ValueError("Holdout needs at least two queries; use --holdout 0 for one query")
+        train_set.append(test_set.pop(random.randrange(len(test_set))))
+
     return train_set, test_set
 
 
