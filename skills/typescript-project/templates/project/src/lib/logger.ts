@@ -42,12 +42,12 @@ class Logger {
     if (!this.shouldLog(level)) return;
 
     const entry: LogEntry = {
+      ...this.context,
+      ...data,
       timestamp: new Date().toISOString(),
       level,
       message,
       service: this.service,
-      ...this.context,
-      ...data,
     };
 
     const output = config.isDev
