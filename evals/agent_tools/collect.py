@@ -86,6 +86,8 @@ def collect(case: str, arm: str, model: str) -> dict:
             return {**record, "status": "unexpected_item"}
         if not messages or len(turns) != 1:
             return {**record, "status": "incomplete"}
+        if not messages[-1].strip():
+            return {**record, "status": "empty"}
         return {**record, "status": "ok", "answer": messages[-1],
                 "answer_sha256": digest(messages[-1]), "usage": turns[0].get("usage")}
 
