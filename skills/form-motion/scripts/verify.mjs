@@ -413,11 +413,16 @@ async function common(b, file, id, r) {
   return errs;
 }
 
+const unsupported = files.filter(file => !Object.hasOwn(CHECKS, path.basename(file).slice(0, 2)));
+if (unsupported.length) {
+  console.error('unsupported sample ID (expected 01–10): ' + unsupported.join(', '));
+  process.exit(2);
+}
+
 const b = await launch();
 const report = [];
 for (const file of files) {
   const id = path.basename(file).slice(0, 2), r = new Run(id, file);
-  if (!CHECKS[id]) continue;
   const page = await b.newPage({ viewport: DESKTOP });
   const errs = []; page.on('pageerror', e => errs.push(e.message)); page.on('console', m => m.type() === 'error' && errs.push(m.text()));
   await page.addInitScript(REC);
