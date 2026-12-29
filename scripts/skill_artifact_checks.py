@@ -7,6 +7,8 @@ from pathlib import Path, PurePosixPath
 import re
 import stat
 
+from skill_frontmatter import CLOSING_FENCE
+
 
 SUPPORT_DIR_NAMES = {
     "agents",
@@ -50,10 +52,10 @@ def skill_markdown_body(path: Path, *, text: str | None = None) -> str:
         text = path.read_text(encoding="utf-8")
     if not text.startswith("---\n"):
         return text
-    end = text.find("\n---", 4)
-    if end == -1:
+    closing = CLOSING_FENCE.search(text, 3)
+    if closing is None:
         return text
-    return text[end + len("\n---") :]
+    return text[closing.end():]
 
 
 def unresolved_placeholder_tokens(text: str) -> list[str]:
