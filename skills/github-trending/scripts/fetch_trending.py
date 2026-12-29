@@ -57,8 +57,12 @@ def build_url(since: str = "daily", language: Optional[str] = None, spoken_langu
         # GitHub uses slug like "rust", "python", "c++" → "c%2B%2B"
         lang_slug = language.lower().replace(" ", "-").replace("++", "%2B%2B").replace("#", "%23")
         base = f"{base}/{lang_slug}"
-    if spoken_language:
-        params["spoken_language_code"] = spoken_language  # e.g. "zh", "en", or full? GitHub accepts code like "Chinese"
+    if spoken_language is not None:
+        label = spoken_language.strip().lower()
+        code = {"chinese": "zh", "english": "en", "japanese": "ja"}.get(label, label)
+        if not re.fullmatch(r"[a-z]{2}", code):
+            raise ValueError("spoken language must be a two-letter GitHub code or Chinese, English, Japanese")
+        params["spoken_language_code"] = code
     return f"{base}?{urlencode(params)}" if params else base
 
 
@@ -251,7 +255,7 @@ def main() -> None:
     parser.add_argument("--language", "-l", default=None,
                         help="编程语言过滤，如 Rust, Python, TypeScript, 'C++'")
     parser.add_argument("--spoken-language", default=None,
-                        help="自然语言过滤，如 Chinese, English, Japanese (GitHub spoken_language_code)")
+                        help="自然语言过滤：GitHub 双字母代码（如 fr），或 Chinese、English、Japanese")
     parser.add_argument("--developers", "-d", action="store_true",
                         help="抓取开发者榜 (默认仓库榜)")
     parser.add_argument("--limit", "-n", type=int, default=10,
@@ -265,12 +269,16 @@ def main() -> None:
         print(json.dumps({"error": "limit 必须在 1-25 之间"}, ensure_ascii=False))
         sys.exit(1)
 
-    url = build_url(
-        since=args.since,
-        language=args.language,
-        spoken_language=args.spoken_language,
-        developers=args.developers
-    )
+    try:
+        url = build_url(
+            since=args.since,
+            language=args.language,
+            spoken_language=args.spoken_language,
+            developers=args.developers,
+        )
+    except ValueError as exc:
+        print(json.dumps({"error": str(exc)}, ensure_ascii=False))
+        sys.exit(1)
 
     try:
         items = scrape_trending(url, developers=args.developers, limit=args.limit)
