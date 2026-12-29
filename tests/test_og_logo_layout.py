@@ -54,3 +54,28 @@ def test_text_only_slogan_stays_centered(tmp_path):
             assert box is not None, filename
             # Pixel bearings and threshold rounding can shift either edge slightly.
             assert abs(box[1] - (image.height - box[3])) <= 4, (filename, box)
+
+
+@pytest.mark.parametrize("option,target,alias", [
+    ("--image", "og-image.png", "direct"),
+    ("--logo", "og-square.png", "hardlink"),
+    ("--image", "meta-tags.txt", "direct"),
+])
+def test_input_alias_is_rejected_before_writing_cards(tmp_path, option, target, alias):
+    output = tmp_path / "cards"
+    output.mkdir()
+    destination = output / target
+    source = destination if alias == "direct" else tmp_path / "original.png"
+    Image.new("RGB", (37, 19), "magenta").save(source, format="PNG")
+    if alias == "hardlink":
+        destination.hardlink_to(source)
+    before = source.read_bytes()
+    args = [sys.executable, str(SCRIPT), str(output), option, str(source)]
+    if option == "--logo":
+        args += ["--text", "Release"]
+    result = subprocess.run(args, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 1
+    assert "would overwrite input" in result.stderr
+    assert result.stdout == ""
+    assert source.read_bytes() == destination.read_bytes() == before
+    assert {p.name for p in output.iterdir()} == {target}
