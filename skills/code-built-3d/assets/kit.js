@@ -223,7 +223,7 @@ export function labels(stage, layer) {
       const w = stage.renderer.domElement.clientWidth, h = stage.renderer.domElement.clientHeight;
       for (const it of items) {
         const p = typeof it.point === 'function' ? it.point() : it.point; v.copy(p).project(stage.camera);
-        const fog = Math.abs(p.y - focusY) / vFar, on = (!it.when || it.when()) && fog < it.maxFog && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05;
+        const fog = Math.abs(p.y - focusY) / vFar, on = (!it.when || it.when()) && fog < it.maxFog && Math.abs(v.z) <= 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05;
         it.el.hidden = !on;
         if (on) it.el.style.transform = `translate(${((v.x + 1) / 2 * w).toFixed(1)}px, ${((1 - v.y) / 2 * h).toFixed(1)}px)`;
       }
