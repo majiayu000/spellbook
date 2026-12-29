@@ -128,7 +128,7 @@ def _strip_inline_comment(line: str) -> str:
 
 def _requirement_tokens(line: str) -> list[str]:
     try:
-        return shlex.split(line, comments=True)
+        return shlex.split(line, comments=False)
     except ValueError as exc:
         raise RequirementParseError(f"invalid requirements line: {line}") from exc
 
