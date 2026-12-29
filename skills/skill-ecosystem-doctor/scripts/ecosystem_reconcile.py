@@ -41,7 +41,6 @@ from ecosystem_runtimes import (
 PLUGIN_RUNTIME = "codex"
 QUOTED_CONTEXT_RE = re.compile(r"quoted|trace|tool output|引用|引述|日志记录", re.I)
 GOVERNANCE_CONTEXT_RE = re.compile(r"governance|audit|skill 治理|技能治理|审计", re.I)
-FRONTMATTER_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*:")
 PORTABLE_FRONTMATTER_KEYS = {
     "name", "description", "license", "metadata", "allowed-tools", "compatibility"
 }
@@ -135,8 +134,9 @@ def _frontmatter_description(text: str, path: Path) -> tuple[str, int, int]:
         closing = next(index for index in range(1, len(lines)) if lines[index].strip() == "---")
     except StopIteration as exc:
         raise ReconcileError(f"{path} has unterminated YAML frontmatter") from exc
+    header = "\n".join(lines[1:closing])
     try:
-        data = yaml.safe_load("\n".join(lines[1:closing]))
+        data = yaml.safe_load(header)
     except yaml.YAMLError as exc:
         raise ReconcileError(f"invalid YAML frontmatter in {path}: {exc}") from exc
     if not isinstance(data, dict) or not isinstance(data.get("description"), str):
@@ -147,11 +147,14 @@ def _frontmatter_description(text: str, path: Path) -> tuple[str, int, int]:
     )
     if start is None:
         raise ReconcileError(f"{path} has no top-level description field")
-    end = closing
-    for index in range(start + 1, closing):
-        if lines[index] and not lines[index][0].isspace() and FRONTMATTER_KEY_RE.match(lines[index]):
-            end = index
-            break
+    # The next sibling may be quoted or use YAML's explicit-key syntax.
+    # Key tokens distinguish those from key-looking text inside a scalar.
+    end = next(
+        (token.start_mark.line + 1 for token in yaml.scan(header)
+         if isinstance(token, yaml.tokens.KeyToken) and token.start_mark.column == 0
+         and token.start_mark.line + 1 > start),
+        closing,
+    )
     return data["description"].strip(), start, end
 
 
