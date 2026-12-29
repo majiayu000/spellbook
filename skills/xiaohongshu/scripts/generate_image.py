@@ -164,7 +164,15 @@ def generate_image(
                 else:
                     # URL 图片
                     img_response = requests.get(img_url, timeout=60)
+                    if img_response.status_code != 200:
+                        print(f"下载失败 (HTTP {img_response.status_code})", file=sys.stderr)
+                        continue
                     img_data = img_response.content
+
+                # The request explicitly asks for PNG; error pages can also return HTTP 200.
+                if not img_data.startswith(b"\x89PNG\r\n\x1a\n"):
+                    print("下载结果不是 PNG 图片", file=sys.stderr)
+                    continue
 
                 filename = f"xhs_image_{int(time.time())}_{i+1}_{j+1}.png"
                 filepath = output_path / filename
