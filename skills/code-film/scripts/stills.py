@@ -5,6 +5,7 @@ import base64
 import subprocess
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from playwright.sync_api import sync_playwright
 
@@ -26,12 +27,7 @@ def sheets(out):
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *inputs, "-filter_complex", graph, "-frames:v", "1", "-q:v", "3", str(out / f"sheet{i // 12}.jpg")], check=True)
 
 
-def main():
-    html, out, times = Path(sys.argv[1]).resolve(), Path(sys.argv[2]), [float(x) for x in sys.argv[3].split(",")]
-    samples = int(sys.argv[4]) if len(sys.argv) > 4 else 8
-    out.mkdir(parents=True, exist_ok=True)
-    for old in out.glob("*.jpg"):
-        old.unlink()
+def render(html, out, times, samples):
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="chrome", headless=True, args=ARGS)
         page = browser.new_page(viewport={"width": 1320, "height": 800})
@@ -49,7 +45,21 @@ def main():
             (out / f"t{t:06.2f}.jpg").write_bytes(base64.b64decode(data.split(",")[1]))
         browser.close()
     sheets(out)
-    print("sheets:", *sorted(str(p) for p in out.glob("sheet*.jpg")))
+    return logs
+
+
+def main():
+    html, out, times = Path(sys.argv[1]).resolve(), Path(sys.argv[2]), [float(x) for x in sys.argv[3].split(",")]
+    samples = int(sys.argv[4]) if len(sys.argv) > 4 else 8
+    out.mkdir(parents=True, exist_ok=True)
+    # Only stage and publish this run's files. The destination may contain source artwork.
+    with TemporaryDirectory(dir=out) as work:
+        staged = Path(work)
+        logs = render(html, staged, times, samples)
+        current_sheets = sorted(str(out / p.name) for p in staged.glob("sheet*.jpg"))
+        for image in staged.glob("*.jpg"):
+            image.replace(out / image.name)
+    print("sheets:", *current_sheets)
     for line in sorted(set(logs))[:10]:
         print(line[:300])
 
