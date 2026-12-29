@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -42,8 +43,22 @@ def _load_policy(path: Path) -> dict:
     return value
 
 
+_FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
+
+
 def _line_index(lines: list[str], heading: str, start: int = 0) -> int | None:
-    return next((index for index in range(start, len(lines)) if lines[index] == heading), None)
+    fence = ""
+    for index, line in enumerate(lines):
+        marker = _FENCE.fullmatch(line)
+        if fence:
+            if marker and marker[1].startswith(fence) and not marker[2].strip(" \t"):
+                fence = ""
+            continue
+        if marker and (marker[1][0] == "~" or "`" not in marker[2]):
+            fence = marker[1]
+        elif index >= start and line == heading:
+            return index
+    return None
 
 
 def _skill_source(registry: Path, skill: str) -> Path:

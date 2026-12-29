@@ -719,6 +719,29 @@ def test_doctor_standard_compatibility_does_not_allow_unknown_extensions(tmp_pat
         reconcile._validate_frontmatter_extensions({}, {"demo": source})
 
 
+@pytest.mark.parametrize(
+    ("opener", "near_closers", "closer"),
+    [("```markdown", ["~~~", "```not-a-close"], "```"),
+     ("   ~~~~text", ["~~~", "````"], "  ~~~~~\t")],
+)
+def test_split_ignores_heading_examples_in_code_fences(
+    tmp_path: Path, opener: str, near_closers: list[str], closer: str
+) -> None:
+    skill_file = tmp_path / "skills" / "sample" / "SKILL.md"
+    skill_file.parent.mkdir(parents=True)
+    example = "\n".join([opener, *near_closers, "## Details", "## Verify", closer])
+    before = f"# Sample\n\n{example}\n\n"
+    section = f"## Details\nreal details\n{example}\nafter the example\n"
+    after = "## Verify\nreal check\n"
+    skill_file.write_text(before + section + after, encoding="utf-8")
+    move = {"start": "## Details", "end": "## Verify", "reference": "refs/details.md",
+            "title": "Details", "intro": "Read on demand.", "replacement": "See refs/details.md"}
+
+    _, updates = split.build_split_plan(tmp_path, {"splits": {"sample": [move]}})
+    assert updates[skill_file] == before + "See refs/details.md\n" + after
+    assert updates[skill_file.parent / "refs/details.md"] == "# Details\n\nRead on demand.\n\n" + section
+
+
 def test_split_is_idempotent(tmp_path: Path) -> None:
     registry = tmp_path / "registry"
     skill_file = registry / "skills" / "sample" / "SKILL.md"
