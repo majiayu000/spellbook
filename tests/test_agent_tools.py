@@ -220,3 +220,18 @@ def test_failed_collection_preserves_remaining_arms(failure, status, tmp_path, m
     reports = score(output)
     assert [r["status"] for r in reports] == [status, "ok", "ok"]
     assert "answer" not in reports[0]
+
+
+@pytest.mark.parametrize("final", ["", " \t\n", "\u2003"])
+def test_blank_final_message_is_missing_observation(final, monkeypatch):
+    events = [
+        {"type": "item.completed", "item": {"type": "agent_message", "text": "earlier draft"}},
+        {"type": "item.completed", "item": {"type": "agent_message", "text": final}},
+        {"type": "turn.completed"},
+    ]
+    monkeypatch.setattr(subprocess, "run", lambda *a, **kw:
+                        subprocess.CompletedProcess(a, 0, "\n".join(map(json.dumps, events)), ""))
+    row = collect.collect("plan-a", "request", "fake")
+    assert row["status"] == "empty"
+    assert "answer" not in row and "answer_sha256" not in row
+    assert row["calls"] == [] and row["events"] == []
