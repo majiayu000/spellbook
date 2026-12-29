@@ -41,6 +41,15 @@ if (args.map !== undefined && args.map !== 'auto' && args.map !== 'none') {
   if (!info.isFile()) die(`--map is not a file: ${explicitMap}`);
 }
 
+// Validate the requested config before changing an existing project or launching tools.
+let cfg = {};
+if (args.config !== undefined) {
+  if (typeof args.config !== 'string') die('--config needs a JSON file');
+  try { cfg = JSON.parse(fs.readFileSync(path.resolve(args.config), 'utf8')); }
+  catch (err) { die(`cannot read --config JSON: ${err.message}`); }
+  if (cfg === null || typeof cfg !== 'object' || Array.isArray(cfg)) die('--config must contain a JSON object');
+}
+
 // 1. project folder from the template
 const manifest = path.join(out, 'package.json');
 if (fs.existsSync(out) && fs.readdirSync(out).length > 0) {
@@ -109,7 +118,6 @@ const def = {
   ],
   end: { title: night.repo, tagline: `${night.from} → ${night.to}`, taglineEn: `${N} commits · ${B} branches · ${night.merges} merges`, lines: [], meta: '' },
 };
-const cfg = args.config ? JSON.parse(fs.readFileSync(path.resolve(args.config), 'utf8')) : {};
 const film = { ...def, ...cfg, end: { ...def.end, ...(cfg.end || {}) }, hasMap: def.hasMap };
 fs.writeFileSync(path.join(out, 'assets/film.js'), 'window.FILM = ' + JSON.stringify(film, null, 1) + ';\n');
 
