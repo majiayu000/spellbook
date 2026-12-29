@@ -109,7 +109,8 @@ def main() -> int:
         "-v",
         "error",
         "-show_entries",
-        "format=duration,format_name:stream=index,codec_type,codec_name,width,height,"
+        "format=duration,format_name:format_tags=major_brand,compatible_brands:"
+        "stream=index,codec_type,codec_name,width,height,"
         "avg_frame_rate,sample_rate,channels:stream_disposition=attached_pic:"
         "stream_side_data=side_data_type,rotation:stream_tags=rotate",
         "-of",
@@ -151,8 +152,24 @@ def main() -> int:
     if args.require_audio and audio_stream is None:
         errors.append("no audio stream")
     actual_containers = format_name.split(",") if isinstance(format_name, str) else []
+    reported_container = format_name
+    if "mov" in actual_containers and "mp4" in actual_containers:
+        # FFprobe lists one demuxer's aliases even for a QuickTime-only file.
+        tags = format_data.get("tags", {})
+        brand = tags.get("major_brand", "")
+        compatible = tags.get("compatible_brands", "")
+        mp4_brands = {"mp41", "mp42"}
+        if brand == "qt  ":
+            actual_containers = ["mov"]
+            reported_container = "mov (QuickTime)"
+        elif brand in mp4_brands or (
+            brand.startswith("iso") and
+            any(compatible[i:i + 4] in mp4_brands for i in range(0, len(compatible), 4))
+        ):
+            actual_containers = ["mp4"]
+            reported_container = "mp4"
     if args.expect_container and args.expect_container not in actual_containers:
-        errors.append(f"container is {format_name}, expected {args.expect_container}")
+        errors.append(f"container is {reported_container}, expected {args.expect_container}")
 
     fps = frame_rate(video_stream.get("avg_frame_rate")) if video_stream else None
     size = oriented_size(video_stream) if video_stream else None
