@@ -22,6 +22,12 @@ def validate_compatibility(
         return [error(f"{path} metadata must be a YAML mapping (install PyYAML for flow-style metadata)")]
     declared = RUNTIME_METADATA_KEY in metadata
     messages: list[str] = []
+    if any(
+        not isinstance(key, str) or not isinstance(value, str)
+        for key, value in metadata.items()
+        if key != RUNTIME_METADATA_KEY
+    ):
+        messages.append(error(f"{path} metadata keys and values must be strings"))
     if isinstance(compatibility, dict):
         # Keep old checkout/custom-skill metadata readable during migration.
         if declared:
