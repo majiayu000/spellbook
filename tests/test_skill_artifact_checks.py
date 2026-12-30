@@ -73,6 +73,54 @@ class SkillArtifactCheckTests(unittest.TestCase):
 
             self.assertFalse([message for message in messages if "support file" in message], messages)
 
+    def test_angle_wrapped_support_link_reports_missing_full_path(self):
+        with TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            entry = write_skill(
+                root, "fixture-skill",
+                'Read [the guide](<references/guide draft.md> "Draft guide").',
+            )
+
+            with patched_roots(root):
+                messages = validate_skills.validate_entries([entry])
+                findings = audit_skill_quality.audit_entry(entry)
+
+            self.assertTrue(any(
+                "references missing support file: references/guide draft.md" in message
+                for message in messages
+            ), messages)
+            missing = [finding for finding in findings if finding.check == "missing-support-file"]
+            self.assertEqual(len(missing), 1, findings)
+            self.assertIn("references/guide draft.md", missing[0].message)
+
+    def test_angle_wrapped_support_link_ignores_a_partial_plain_match(self):
+        for body, missing in (
+            ('Read [the guide](<references/guide.md draft.md> "Draft guide").', False),
+            ('Read [the guide](<references/guide.md draft.md>) and references/guide.md.', True),
+        ):
+            with self.subTest(body=body), TemporaryDirectory() as temp_dir:
+                root = Path(temp_dir)
+                entry = write_skill(root, "fixture-skill", body)
+                support = root / "skills" / "fixture-skill" / "references" / "guide.md draft.md"
+                support.parent.mkdir()
+                support.write_text("guide", encoding="utf-8")
+
+                with patched_roots(root):
+                    messages = validate_skills.validate_entries([entry])
+                    findings = audit_skill_quality.audit_entry(entry)
+
+                validator_missing = [
+                    message for message in messages if "references missing support file:" in message
+                ]
+                audit_missing = [
+                    finding for finding in findings if finding.check == "missing-support-file"
+                ]
+                self.assertEqual(len(validator_missing), int(missing), messages)
+                self.assertEqual(len(audit_missing), int(missing), findings)
+                if missing:
+                    self.assertTrue(validator_missing[0].endswith("references/guide.md"))
+                    self.assertIn("references/guide.md", audit_missing[0].message)
+
     def test_validate_entries_rejects_unresolved_runtime_placeholder(self):
         with TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
