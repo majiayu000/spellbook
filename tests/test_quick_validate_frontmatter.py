@@ -1,7 +1,11 @@
 """The distributable skill validator must recognize real YAML fences."""
 
 import importlib.util
+import os
+import subprocess
+import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
@@ -42,3 +46,39 @@ class QuickValidateFrontmatterTests(unittest.TestCase):
     def test_indented_delimiter_is_part_of_yaml_scalar(self):
         document = "---\nname: fixture\ndescription: |-\n  First line\n  ---\n  Last line\n---\nbody"
         self.assertEqual(self.validate(document), (True, "Skill is valid!"))
+
+    @unittest.skipUnless(os.name == "posix", "requires the POSIX C locale")
+    def test_utf8_skill_validates_under_ascii_locale(self):
+        with TemporaryDirectory() as directory:
+            skill = Path(directory)
+            (skill / "SKILL.md").write_text(
+                "---\nname: fixture\ndescription: 中文技能描述。\n---\n正文\n",
+                encoding="utf-8",
+            )
+            result = subprocess.run(
+                [sys.executable, "-X", "utf8=0", str(SCRIPT), str(skill)],
+                env={**os.environ, "LC_ALL": "C", "PYTHONCOERCECLOCALE": "0", "PYTHONUTF8": "0"},
+                capture_output=True, encoding="utf-8",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.strip(), "Skill is valid!")
+            self.assertEqual(result.stderr, "")
+
+    def test_invalid_utf8_and_unreadable_skill_are_validation_failures(self):
+        with TemporaryDirectory() as directory:
+            skill = Path(directory)
+            document = skill / "SKILL.md"
+            document.write_bytes(b"---\nname: fixture\ndescription: \xff\n---\n")
+            valid, message = quick_validate.validate_skill(skill)
+            self.assertFalse(valid)
+            self.assertIn("UTF-8", message)
+            document.unlink()
+            document.mkdir()
+            valid, message = quick_validate.validate_skill(skill)
+            self.assertFalse(valid)
+            self.assertIn("Could not read SKILL.md", message)
+
+    def test_missing_skill_retains_the_existing_diagnostic(self):
+        with TemporaryDirectory() as directory:
+            self.assertEqual(quick_validate.validate_skill(Path(directory)),
+                             (False, "SKILL.md not found"))

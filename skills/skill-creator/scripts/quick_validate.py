@@ -58,13 +58,19 @@ def validate_skill(skill_path):
     """Basic validation of a skill"""
     skill_path = Path(skill_path)
 
-    # Check SKILL.md exists
+    # SKILL.md is UTF-8 regardless of the process locale. Treat missing,
+    # malformed or unreadable files as validation failures, not exceptions.
     skill_md = skill_path / 'SKILL.md'
-    if not skill_md.exists():
+    try:
+        content = skill_md.read_text(encoding="utf-8")
+    except FileNotFoundError:
         return False, "SKILL.md not found"
+    except UnicodeDecodeError:
+        return False, "SKILL.md must be valid UTF-8"
+    except OSError as exc:
+        return False, f"Could not read SKILL.md ({type(exc).__name__})"
 
     # Read and validate frontmatter
-    content = skill_md.read_text()
     if not content.startswith('---\n'):
         return False, "No YAML frontmatter found"
 
