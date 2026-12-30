@@ -114,7 +114,13 @@ html = html.replace(/<script([^>]*)src="([^"]+)"([^>]*)><\/script>/g, (_match, b
 
 html = html.replace(/<link([^>]*?)rel="stylesheet"([^>]*?)href="([^"]+)"([^>]*)>/g, (_match, before, middle, href, after) => {
   const filePath = path.join(distDir, href.replace(/^\//, ""));
-  const css = inlineAssetReferences(fs.readFileSync(filePath, "utf8"), path.dirname(filePath));
+  // HTML parses style text before CSS, so even a closing tag in a CSS
+  // string or comment would otherwise terminate the element. Escape the
+  // slash (a CSS simple escape) while preserving the case of the text.
+  const css = inlineAssetReferences(fs.readFileSync(filePath, "utf8"), path.dirname(filePath)).replace(
+    /<\/style/gi,
+    (tag) => "<\\/" + tag.slice(2)
+  );
   return `<style${before}${middle}${after}>${css}</style>`;
 });
 
