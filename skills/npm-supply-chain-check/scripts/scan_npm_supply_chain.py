@@ -415,7 +415,11 @@ def build_result(target: Path, ioc_path: Path, deep: bool) -> dict[str, object]:
     warnings: list[str] = []
     scanned = {"files": 0, "manifests": 0, "lockfiles": 0, "ioc_filenames": 0}
 
-    for dirpath, dirnames, filenames in os.walk(target, followlinks=False):
+    def walk_error(exc: OSError) -> None:
+        path = Path(exc.filename) if exc.filename is not None else target
+        warnings.append(f"could not walk {relative(path, target)}: {exc}")
+
+    for dirpath, dirnames, filenames in os.walk(target, followlinks=False, onerror=walk_error):
         dirnames[:] = sorted(name for name in dirnames if name not in SKIP_DIRS)
         current = Path(dirpath)
         for filename in sorted(filenames):
@@ -479,6 +483,7 @@ def build_result(target: Path, ioc_path: Path, deep: bool) -> dict[str, object]:
         },
         "result": "affected" if any(item["severity"] in {"critical", "high"} for item in findings)
         else "suspicious" if findings
+        else "incomplete" if warnings
         else "clean",
         "findings": findings,
         "warnings": sorted(set(warnings)),
@@ -571,7 +576,7 @@ def main() -> int:
         print(json.dumps(result, indent=2, sort_keys=True))
     else:
         print_text(result)
-    return 1 if result["findings"] else 0
+    return 1 if result["findings"] else 2 if result["warnings"] else 0
 
 
 if __name__ == "__main__":
