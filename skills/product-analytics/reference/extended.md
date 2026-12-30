@@ -37,7 +37,8 @@ Retention Rate (Bracket)
 = Users active in Week N / Users active in Week 0
 
 Churn Rate
-= (Users at start - Users at end) / Users at start
+= Users lost from the starting cohort / Users at start
+• New users do not offset churn; if no users at start, report N/A.
 
 Quick Ratio (Growth Health)
 = (New MRR + Expansion MRR) / (Churned MRR + Contraction MRR)

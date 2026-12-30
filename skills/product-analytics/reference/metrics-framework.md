@@ -455,7 +455,8 @@ Day N Retention
 = (Users active on Day N / Users in cohort) × 100%
 
 Churn Rate
-= (Users at start - Users at end) / Users at start × 100%
+= (Users lost from the starting cohort / Users at start) × 100%
+• New users do not offset churn; if no users at start, report N/A.
 
 Stickiness (DAU/MAU Ratio)
 = (DAU / MAU) × 100%
