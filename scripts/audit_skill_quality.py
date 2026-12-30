@@ -92,7 +92,8 @@ OPERATING_CONTRACT_CATEGORIES = {
     "Operations & Deploy",
 }
 
-OPERATING_CONTRACT_SECTION_RE = re.compile(r"(?im)^##+\s+Operating Contract\s*$")
+ATX_HEADING_RE = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]+(.*))?$")
+MARKDOWN_FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 
 OPERATING_CONTRACT_FIELDS = (
     "Direct actions:",
@@ -117,14 +118,40 @@ def contains_any(text: str, cues: tuple[str, ...]) -> bool:
 
 
 def operating_contract_section(body: str) -> str | None:
-    match = OPERATING_CONTRACT_SECTION_RE.search(body)
-    if not match:
-        return None
+    """Find the real Markdown section, excluding fenced examples."""
+    level = None
+    fence = None
+    section_lines: list[str] = []
+    for line in body.splitlines(keepends=True):
+        text = line.rstrip("\r\n")
+        marker = MARKDOWN_FENCE_RE.match(text)
+        if fence is not None:
+            if (
+                marker
+                and marker.group(1)[0] == fence[0]
+                and len(marker.group(1)) >= len(fence)
+                and not marker.group(2).strip()
+            ):
+                fence = None
+            continue
+        if marker and (marker.group(1)[0] == "~" or "`" not in marker.group(2)):
+            fence = marker.group(1)
+            continue
 
-    start = match.end()
-    next_heading = re.search(r"(?m)^##+\s+", body[start:])
-    end = start + next_heading.start() if next_heading else len(body)
-    return body[start:end]
+        heading = ATX_HEADING_RE.match(text)
+        if heading:
+            heading_level = len(heading.group(1))
+            title = re.sub(r"[ \t]+#+[ \t]*$", "", heading.group(2) or "").strip()
+            if level is None:
+                if heading_level >= 2 and title.casefold() == "operating contract":
+                    level = heading_level
+                continue
+            if heading_level <= level:
+                break
+        if level is not None:
+            section_lines.append(line)
+
+    return "".join(section_lines) if level is not None else None
 
 
 def missing_operating_contract_fields(body: str) -> list[str]:
