@@ -44,15 +44,25 @@ def _load_policy(path: Path) -> dict:
 
 
 _FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
+_COMMENT_START = re.compile(r" {0,3}<!--")
 
 
 def _line_index(lines: list[str], heading: str, start: int = 0) -> int | None:
     fence = ""
+    comment = False
     for index, line in enumerate(lines):
         marker = _FENCE.fullmatch(line)
         if fence:
             if marker and marker[1].startswith(fence) and not marker[2].strip(" \t"):
                 fence = ""
+            continue
+        if comment:
+            if "-->" in line:
+                comment = False
+            continue
+        comment_start = _COMMENT_START.match(line)
+        if comment_start:
+            comment = "-->" not in line[comment_start.end():]
             continue
         if marker and (marker[1][0] == "~" or "`" not in marker[2]):
             fence = marker[1]
