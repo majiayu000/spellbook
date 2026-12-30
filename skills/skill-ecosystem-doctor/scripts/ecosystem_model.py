@@ -194,6 +194,17 @@ def iter_skill_files(base: Path) -> Iterator[Path]:
             if name not in IGNORED_DIRS and not name.startswith(".git")
         )
         current_path = Path(current)
+        # os.walk reports links to directories in dir_names even when it
+        # will not traverse them. Hash their link identity just like file
+        # symlinks, and keep only real directories in the traversal queue.
+        subdirectories: list[str] = []
+        for dir_name in dir_names:
+            path = current_path / dir_name
+            if stat.S_ISLNK(path.lstat().st_mode):
+                yield path
+            else:
+                subdirectories.append(dir_name)
+        dir_names[:] = subdirectories
         for file_name in sorted(file_names):
             if file_name in IGNORED_FILES or file_name.endswith((".pyc", ".pyo")):
                 continue
