@@ -65,11 +65,12 @@ def validate_skill(skill_path):
 
     # Read and validate frontmatter
     content = skill_md.read_text()
-    if not content.startswith('---'):
+    if not content.startswith('---\n'):
         return False, "No YAML frontmatter found"
 
-    # Extract frontmatter
-    match = re.match(r'^---\n(.*?)\n---', content, re.DOTALL)
+    # Match a whole closing fence line, as the repository registry does.
+    # A YAML key or malformed delimiter beginning with --- is not a fence.
+    match = re.match(r'^---\n(.*?)\n---[ \t]*(?=\n|\Z)', content, re.DOTALL)
     if not match:
         return False, "Invalid frontmatter format"
 
