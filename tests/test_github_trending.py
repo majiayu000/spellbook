@@ -103,3 +103,46 @@ def test_cli_reads_counts_only_from_the_ranked_repository(monkeypatch, capsys):
     first, second = json.loads(capsys.readouterr().out)["items"]
     assert (first["stars"], first["forks"], first["period_stars"]) == (1234, 56, 7)
     assert (second["stars"], second["forks"]) == (0, 0)
+
+
+@pytest.mark.parametrize(("value", "expected"), [
+    ("Chinese", "zh"), ("English", "en"), ("Japanese", "ja"),
+    (" CHINESE ", "zh"), ("fr", "fr"), ("ZH", "zh"), (None, None),
+])
+def test_cli_requests_selected_spoken_language(monkeypatch, capsys, value, expected):
+    import json
+    import sys
+    from urllib.parse import parse_qs, urlsplit
+
+    observed = []
+
+    def capture(url, **kwargs):
+        observed.append(url)
+        return []
+
+    argv = [str(SCRIPT), "--since", "weekly", "--language", "Rust"]
+    if value is not None:
+        argv.extend(["--spoken-language", value])
+    monkeypatch.setattr(trending, "scrape_trending", capture)
+    monkeypatch.setattr(sys, "argv", argv)
+    trending.main()
+    meta = json.loads(capsys.readouterr().out)["meta"]
+    assert observed == [meta["url"]]
+    url = urlsplit(observed[0])
+    assert url.path == "/trending/rust"
+    expected_query = {"since": ["weekly"]}
+    if expected is not None:
+        expected_query["spoken_language_code"] = [expected]
+    assert parse_qs(url.query) == expected_query
+
+
+def test_cli_rejects_unknown_language_name_before_fetch(monkeypatch, capsys):
+    import json
+    import sys
+
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), "--spoken-language", "French"])
+    monkeypatch.setattr(trending, "scrape_trending", lambda *a, **k: pytest.fail("unexpected fetch"))
+    with pytest.raises(SystemExit) as exc:
+        trending.main()
+    assert exc.value.code == 1
+    assert "two-letter" in json.loads(capsys.readouterr().out)["error"]
