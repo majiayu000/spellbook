@@ -39,29 +39,26 @@ export class ExampleService {
   constructor(private readonly repo: ExampleRepository) {}
 
   async create(input: CreateExampleInput): Promise<Result<Example, AppError>> {
-    try {
-      const validated = CreateExampleSchema.parse(input);
-
-      const example: Example = {
-        id: crypto.randomUUID(),
-        name: validated.name,
-        description: validated.description,
-        createdAt: new Date(),
+    const parsed = CreateExampleSchema.safeParse(input);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: AppError.validation('Invalid input', { issues: parsed.error.issues }),
       };
-
-      const saved = await this.repo.save(example);
-      log.info('Example created', { id: saved.id });
-
-      return { ok: true, value: saved };
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return {
-          ok: false,
-          error: AppError.validation('Invalid input', { issues: error.issues }),
-        };
-      }
-      throw error;
     }
+    const validated = parsed.data;
+
+    const example: Example = {
+      id: crypto.randomUUID(),
+      name: validated.name,
+      description: validated.description,
+      createdAt: new Date(),
+    };
+
+    const saved = await this.repo.save(example);
+    log.info('Example created', { id: saved.id });
+
+    return { ok: true, value: saved };
   }
 
   async findById(id: string): Promise<Result<Example, AppError>> {
