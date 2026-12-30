@@ -49,6 +49,20 @@ class VerifierInputTests(unittest.TestCase):
         self.assertIn("99-typo.html", result.stderr)
         self.assertNotIn("browser requested", result.stdout)
 
+    def test_explicit_invalid_filenames_are_not_silently_dropped(self):
+        (self.root / "01.html").touch()
+        report = self.root / "report.json"
+        report.write_bytes(b"previous report")
+        for invalid in ("1.html", "README.md", "02.htm"):
+            (self.root / invalid).touch()
+            for inputs in (("01.html", invalid), (invalid, "01.html")):
+                with self.subTest(inputs=inputs):
+                    result = self.run_cli(*inputs, "--json", "report.json")
+                    self.assertNotIn("browser requested", result.stdout)
+                    self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                    self.assertIn(invalid, result.stderr)
+                    self.assertEqual(report.read_bytes(), b"previous report")
+
     def test_unrelated_files_do_not_block_a_valid_variant(self):
         for name in ("README.md", "10-chart.html"):
             (self.root / "samples" / name).touch()

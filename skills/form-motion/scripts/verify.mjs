@@ -11,8 +11,19 @@ import path from 'path';
 const args = process.argv.slice(2);
 const jsonAt = args.indexOf('--json');
 const jsonOut = jsonAt >= 0 ? args.splice(jsonAt, 2)[1] : null;
-const files = args.flatMap(a => fs.statSync(a).isDirectory() ? fs.readdirSync(a).map(f => path.join(a, f)) : [a])
-  .filter(f => /^(\d\d)(-[^/]*)?\.html$/.test(path.basename(f))).sort();
+const isSample = f => /^(\d\d)(-[^/]*)?\.html$/.test(path.basename(f));
+const files = args.flatMap(a => {
+  // A directory can contain unrelated files, but an explicitly requested
+  // file must not disappear from the verification denominator.
+  if (fs.statSync(a).isDirectory()) {
+    return fs.readdirSync(a).map(f => path.join(a, f)).filter(isSample);
+  }
+  if (!isSample(a)) {
+    console.error('unsupported sample filename (expected NN.html or NN-name.html): ' + a);
+    process.exit(2);
+  }
+  return [a];
+}).sort();
 if (!files.length) { console.error('usage: node verify.mjs <dir-or-NN.html...>'); process.exit(2); }
 
 const DESKTOP = { width: 1440, height: 1000 }, MOBILE = { width: 390, height: 844 };
