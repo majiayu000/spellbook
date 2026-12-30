@@ -112,3 +112,12 @@ async def test_null_patch_preserves_stored_user(client: AsyncClient) -> None:
     assert valid.status_code == 200
     assert valid.json()["email"] == before["email"]
     assert valid.json()["name"] == "Changed"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("attempt", [1, 2])
+async def test_client_fixture_isolates_in_memory_users(client: AsyncClient, attempt: int) -> None:
+    response = await client.post(
+        "/api/v1/users", json={"email": "fixture-isolation@example.org", "name": "Fixture User"}
+    )
+    assert response.status_code == 201, f"test attempt {attempt}: {response.text}"
