@@ -10,6 +10,22 @@ from .server import invoke
 from .tasks import ARMS, CASES, RICE, SOURCES, expected, prompt, scenario
 
 
+def _same_json_value(left: object, right: object) -> bool:
+    # JSON booleans and numbers are distinct even though Python compares
+    # True == 1 and False == 0. Preserve ordinary JSON number equivalence.
+    if isinstance(left, bool) or isinstance(right, bool):
+        return type(left) is type(right) and left == right
+    if isinstance(left, dict) and isinstance(right, dict):
+        return left.keys() == right.keys() and all(
+            _same_json_value(left[key], right[key]) for key in left
+        )
+    if isinstance(left, list) and isinstance(right, list):
+        return len(left) == len(right) and all(
+            _same_json_value(a, b) for a, b in zip(left, right)
+        )
+    return left == right
+
+
 def verify_trace(task: dict, record: dict) -> None:
     calls, events = record["calls"], record["events"]
     if any(e["server"] != "lab" for e in events):
@@ -26,7 +42,7 @@ def verify_trace(task: dict, record: dict) -> None:
             outcome = {"result": invoke(task, tool, args)}
         except ValueError as exc:
             outcome = {"error": str(exc)}
-        if call != {"tool": tool, "args": args, **outcome}:
+        if not _same_json_value(call, {"tool": tool, "args": args, **outcome}):
             raise ValueError(f"Cannot reproduce {tool} result")
 
 
