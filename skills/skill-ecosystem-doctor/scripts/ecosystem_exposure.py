@@ -118,7 +118,7 @@ def classify_exposure(
     cold_names = set(cold_raw)
     known_names = set(sources)
     categorized = global_names | cold_names | project_names | profile_names | managed_names
-    unknown = categorized - known_names
+    unknown = (categorized | runtime_mirror_names) - known_names
     if unknown:
         raise ExposureError(f"exposure policy references unknown Skills: {sorted(unknown)}")
     overlap = global_names & (cold_names | project_names | profile_names | managed_names)
@@ -127,6 +127,10 @@ def classify_exposure(
     overlap = cold_names & (project_names | profile_names | managed_names)
     if overlap:
         raise ExposureError(f"cold Skills overlap another exposure: {sorted(overlap)}")
+
+    overlap = runtime_mirror_names & categorized
+    if overlap:
+        raise ExposureError(f"runtime mirror Skills overlap another exposure: {sorted(overlap)}")
 
     reserved_global = managed_names | runtime_mirror_names
     unclassified = known_names - categorized - runtime_mirror_names
