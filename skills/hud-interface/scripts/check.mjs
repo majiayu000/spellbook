@@ -7,12 +7,13 @@
 import { launch } from './lib/env.mjs';
 import path from 'path';
 import fs from 'fs';
+import { pathToFileURL } from 'node:url';
 
 const a = process.argv.slice(2);
 const opt = (k, d) => { const i = a.indexOf(k); return i >= 0 ? a.splice(i, 2)[1] : d; };
 const out = opt('--out', 'hud-check'), panelSel = opt('--glass-panel', '#panel'), clickSel = opt('--click', '.hud-log-row:nth-child(2)');
 const file = a[0]; if (!file) { console.error('usage: node check.mjs <page.html> [--out dir]'); process.exit(2); }
-const url = 'file://' + path.resolve(file);
+const url = pathToFileURL(path.resolve(file)).href;
 fs.mkdirSync(out, { recursive: true });
 const results = []; const ok = (name, pass, info = '') => { results.push({ name, pass, info }); console.log(`${pass ? '✓' : '✗'} ${name}${info ? ' — ' + info : ''}`); };
 
