@@ -1,7 +1,7 @@
 // Copy of dimensional-drawing-motion/adapters/headless/env.mjs (kept separate so this skill runs on its own).
 // Find a Chromium and an ffmpeg that already exist on this machine, so the
 // scripts run without `npx playwright install` or a PATH tweak.
-import { existsSync, readdirSync } from 'node:fs';
+import { accessSync, constants, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir, platform } from 'node:os';
 import { execFileSync } from 'node:child_process';
@@ -39,24 +39,33 @@ const SYSTEM = [
   '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome',
 ];
 
+function isExecutable(file) {
+  try {
+    if (!statSync(file).isFile()) return false;
+    accessSync(file, constants.X_OK);
+    return true;
+  } catch { return false; }
+}
+
 export function findChromium() {
-  if (process.env.CHROMIUM_PATH && existsSync(process.env.CHROMIUM_PATH)) return { path: process.env.CHROMIUM_PATH, from: 'CHROMIUM_PATH' };
+  if (process.env.CHROMIUM_PATH && isExecutable(process.env.CHROMIUM_PATH)) return { path: process.env.CHROMIUM_PATH, from: 'CHROMIUM_PATH' };
   // What the installed playwright expects, if it is there.
   try {
     const p = require('playwright').chromium.executablePath();
-    if (p && existsSync(p)) return { path: p, from: 'playwright default' };
+    if (p && isExecutable(p)) return { path: p, from: 'playwright default' };
   } catch {}
   // Newest cached build of any version: headless shell first, then full chromium.
   for (const dir of cacheDirs()) {
-    if (!existsSync(dir)) continue;
-    const names = readdirSync(dir).filter(n => /^chromium(_headless_shell)?-\d+$/.test(n))
+    let entries;
+    try { entries = readdirSync(dir); } catch { continue; }
+    const names = entries.filter(n => /^chromium(_headless_shell)?-\d+$/.test(n))
       .sort((a, b) => (b.includes('headless') - a.includes('headless')) || (+b.split('-')[1] - +a.split('-')[1]));
     for (const n of names) for (const e of EXES) {
       const p = join(dir, n, e);
-      if (existsSync(p)) return { path: p, from: `cache ${n}` };
+      if (isExecutable(p)) return { path: p, from: `cache ${n}` };
     }
   }
-  for (const p of SYSTEM) if (existsSync(p)) return { path: p, from: 'system browser' };
+  for (const p of SYSTEM) if (isExecutable(p)) return { path: p, from: 'system browser' };
   return null;
 }
 
