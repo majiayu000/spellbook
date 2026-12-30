@@ -83,9 +83,10 @@ def projection_runtimes(policy: dict) -> tuple[str, ...]:
     codex+claude pair; runtime paths still follow the current central mapping.
     Naming the field opts a deployment into the wider runtime set.
     """
-    configured = policy.get("projection_runtimes")
-    if configured is None:
+    if "projection_runtimes" not in policy:
         return DEFAULT_PROJECTION_RUNTIMES
+    # An explicit null is malformed, not consent to the legacy default set.
+    configured = policy["projection_runtimes"]
     if (
         not isinstance(configured, list)
         or not all(
