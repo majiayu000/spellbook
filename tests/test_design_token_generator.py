@@ -28,7 +28,10 @@ def luminance(rgb: bytes) -> float:
 
 class DesignTokenTests(unittest.TestCase):
     def test_palette_lightens_and_darkens_around_exact_brand(self):
-        for brand in ("#0F172A", "#fff4bc", "#00ff00", "#0000e0", "#292a29", "#000000", "#ffffff"):
+        for brand in (
+            "#0F172A", "#fff4bc", "#00ff00", "#0000e0", "#292a29", "#000000", "#ffffff",
+            "#2828b9", "#a3a3a3", "#fffffe", "#fefefe", "#000001", "#010101",
+        ):
             with self.subTest(brand=brand):
                 scale = json.loads(generate(SCRIPT, brand, "modern", "json"))["color"]["brand"]
                 self.assertEqual(scale["500"], brand.lower())
@@ -47,7 +50,7 @@ class DesignTokenTests(unittest.TestCase):
                     self.assertNotEqual(scale["600"], scale["500"])
 
     def test_packaged_and_standalone_exports_agree(self):
-        for brand in ("#0f172a", "#fff4bc"):
+        for brand in ("#0f172a", "#fff4bc", "#2828b9", "#a3a3a3", "#fffffe", "#000001"):
             expected = json.loads(generate(SCRIPT, brand, "modern", "json"))["color"]["brand"]
             for script in (SCRIPT, PACKAGED):
                 for style, output, prefix in (("classic", "css", "--"), ("playful", "scss", "$")):
