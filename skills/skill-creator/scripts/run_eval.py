@@ -119,6 +119,7 @@ def run_single_query(
         buffer = ""
         # Track state for stream event detection
         pending_tool_name = None
+        text_only_stop = False
         accumulated_json = ""
 
         try:
@@ -149,6 +150,9 @@ def run_single_query(
                     except json.JSONDecodeError:
                         continue
 
+                    if text_only_stop and event.get("type") != "result":
+                        continue
+
                     # Early detection via stream events
                     if event.get("type") == "stream_event":
                         se = event.get("event", {})
@@ -175,7 +179,8 @@ def run_single_query(
                             if pending_tool_name:
                                 return clean_name in accumulated_json
                             if se_type == "message_stop":
-                                return False
+                                # Keep the first decision, but check the terminal status.
+                                text_only_stop = True
 
                     # Fallback: full assistant message
                     elif event.get("type") == "assistant":
@@ -192,6 +197,8 @@ def run_single_query(
                             return triggered
 
                     elif event.get("type") == "result":
+                        if event.get("is_error") is True:
+                            raise RuntimeError("evaluation CLI returned an error result")
                         return triggered
 
                 if not chunk:

@@ -80,3 +80,24 @@ class EvalFinalEventTests(unittest.TestCase):
         self.assertFalse(self.evaluate([], exited=True))
         self.assertFalse(self.evaluate([b'{"type":"assistant","message":'], exited=True))
         self.assertFalse(self.evaluate([b'{"type":"result"}'], exited=False))
+
+    def test_explicit_result_error_is_not_a_non_trigger(self):
+        error = b'{"type":"result","subtype":"error_during_execution","is_error":true}'
+        stop = b'{"type":"stream_event","event":{"type":"message_stop"}}\n'
+        for prefix in (b"", stop):
+            for exited in (False, True):
+                with self.subTest(prefix=prefix, exited=exited):
+                    with self.assertRaisesRegex(RuntimeError, "evaluation CLI returned an error result"):
+                        self.evaluate([prefix + error], exited=exited)
+
+    def test_text_only_message_with_successful_result_is_a_non_trigger(self):
+        events = (b'{"type":"stream_event","event":{"type":"message_stop"}}\n'
+                  b'{"type":"result","subtype":"success","is_error":false}\n')
+        self.assertFalse(self.evaluate([events], exited=True))
+
+    def test_later_tool_cannot_change_a_text_only_first_decision(self):
+        events = (b'{"type":"stream_event","event":{"type":"message_stop"}}\n'
+                  b'{"type":"assistant","message":{"content":[{"type":"tool_use",'
+                  b'"name":"Skill","input":{"skill":"sample-skill-12345678"}}]}}\n'
+                  b'{"type":"result","subtype":"success","is_error":false}\n')
+        self.assertFalse(self.evaluate([events], exited=True))
