@@ -16,6 +16,7 @@ import json
 import sys
 from decimal import Decimal, InvalidOperation, localcontext
 from pathlib import Path
+from typing import TextIO
 
 
 # Bound exact arithmetic and fixed-point display before expanding exponents.
@@ -86,6 +87,20 @@ def display_amount(value: Decimal) -> str:
     return cents if Decimal(cents) == value else str(value)
 
 
+def display_text(value: object, stream: TextIO) -> str:
+    """Retain readable text where possible; escape non-roundtrippable output."""
+    text = str(value)
+    encoding = stream.encoding
+    if encoding and not text.isascii():
+        try:
+            lossless = text.encode(encoding).decode(encoding) == text
+        except UnicodeError:
+            lossless = False
+        if not lossless:
+            text = text.encode("ascii", "backslashreplace").decode("ascii")
+    return text
+
+
 def exact_totals(alternate: Decimal, canonical: Decimal,
                  amounts: list[Decimal]) -> tuple[Decimal, Decimal, Decimal]:
     # Align all terms to the finest decimal place. The sum of N signed terms
@@ -139,7 +154,8 @@ def check(data: dict, tolerance_override: str | Decimal | None) -> int:
     print(f"explained  = {display_amount(explained)}")
     print(f"residual   = {display_amount(residual)} (tolerance {tolerance})")
     for idx, cause, amount in open_rows:
-        print(f"OPEN row {idx}: {cause} {display_amount(amount)} (excluded from sum)")
+        print(display_text(f"OPEN row {idx}: {cause} {display_amount(amount)} (excluded from sum)",
+                           sys.stdout))
 
     if residual.copy_abs() <= tolerance:
         print("BALANCED")
@@ -162,7 +178,7 @@ def main(argv: list[str]) -> int:
             raise InputError("usage: delta_check.py reconciliation.json [--tolerance 0.01]")
         return check(load(Path(args[0])), tolerance)
     except InputError as exc:
-        print(exc, file=sys.stderr)
+        print(display_text(exc, sys.stderr), file=sys.stderr)
         return 2
 
 
