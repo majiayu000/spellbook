@@ -26,14 +26,20 @@ from harness_common import (
 from validate_findings import CHECK_IDS, DIMENSION_IDS, validate_document
 
 
-def _cell(value: object) -> str:
+def _cell(value: object, *, code_span: bool = False) -> str:
+    text = str("" if value is None else value)
+    # Markdown interprets backslashes outside code spans, including in tables.
+    if not code_span:
+        text = text.replace("\\", "\\\\")
     return (
-        str("" if value is None else value)
+        text
         .replace("&", "&amp;")
         .replace("<", "&lt;")
         .replace(">", "&gt;")
         .replace("`", "&#96;")
         .replace("|", "\\|")
+        .replace("\r\n", " ")
+        .replace("\r", " ")
         .replace("\n", " ")
         .strip()
     )
@@ -179,7 +185,7 @@ def _render_markdown(document: dict[str, object]) -> str:
         lines.extend([
             f"### [{_cell(finding.get('severity')).upper()}] {_cell(finding.get('title'))}",
             "",
-            f"- ID: `{_cell(finding.get('id'))}`",
+            f"- ID: `{_cell(finding.get('id'), code_span=True)}`",
             f"- Dimension: {_cell(finding.get('primary_dimension'))}",
             f"- Primary check: {_cell(finding.get('primary_check'))}",
             f"- Confidence: {_cell(finding.get('confidence'))}",
@@ -195,7 +201,7 @@ def _render_markdown(document: dict[str, object]) -> str:
         for reference in finding.get("evidence_refs", []):
             if isinstance(reference, dict):
                 lines.append(
-                    f"  - `{_cell(reference.get('kind'))}:{_cell(reference.get('locator'))}` — "
+                    f"  - `{_cell(reference.get('kind'), code_span=True)}:{_cell(reference.get('locator'), code_span=True)}` — "
                     f"{_cell(reference.get('claim'))}"
                 )
         lines.append("")
