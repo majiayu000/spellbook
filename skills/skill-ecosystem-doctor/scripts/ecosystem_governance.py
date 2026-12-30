@@ -223,6 +223,9 @@ def read_governance(path: Path) -> dict:
         "local_only_canonical_registry",
         "source_policy",
     )
+    registry_skills = str(
+        expand_path(source_policy["local_only_canonical_registry"]) / "skills"
+    )
     projection_roots = source_policy.get("projection_roots")
     if not isinstance(projection_roots, list):
         raise ValueError("source_policy.projection_roots must be an array")
@@ -233,6 +236,10 @@ def read_governance(path: Path) -> dict:
                 f"source_policy.projection_roots[{index}] must be a non-empty string"
             )
         normalized = str(expand_path(value))
+        if normalized == registry_skills:
+            raise ValueError(
+                f"canonical registry Skills path cannot also be a projection root: {normalized}"
+            )
         if normalized in normalized_roots:
             raise ValueError(f"duplicate projection root: {normalized}")
         normalized_roots.add(normalized)
@@ -253,9 +260,6 @@ def read_governance(path: Path) -> dict:
             raise ValueError(f"duplicate projection glob: {normalized}")
         seen_globs.add(normalized)
 
-    registry_skills = str(
-        expand_path(source_policy["local_only_canonical_registry"]) / "skills"
-    )
     _validate_inventory_roots(source_policy, normalized_roots | {registry_skills})
     if "independent_git_is_canonical_when_present" in source_policy and not isinstance(
         source_policy["independent_git_is_canonical_when_present"], bool
