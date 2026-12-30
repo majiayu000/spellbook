@@ -17,10 +17,18 @@ function getEnvNumber(key: string, defaultValue: number): number {
   const value = process.env[key];
   if (value === undefined) return defaultValue;
   const num = Number(value);
-  if (Number.isNaN(num)) {
+  if (value.trim() === '' || !Number.isFinite(num)) {
     throw new Error(`Invalid number for environment variable: ${key}`);
   }
   return num;
+}
+
+function getPort(): number {
+  const port = getEnvNumber('PORT', 3000);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) {
+    throw new Error('PORT must be an integer between 0 and 65535');
+  }
+  return port;
 }
 
 function getLogLevel(): 'debug' | 'info' | 'warn' | 'error' {
@@ -33,7 +41,7 @@ function getLogLevel(): 'debug' | 'info' | 'warn' | 'error' {
 
 export const config = {
   env: getEnv('NODE_ENV', 'development') as 'development' | 'staging' | 'production',
-  port: getEnvNumber('PORT', 3000),
+  port: getPort(),
   logLevel: getLogLevel(),
 
   // LiteLLM proxy configuration
