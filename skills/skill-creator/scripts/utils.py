@@ -9,13 +9,13 @@ def parse_skill_md(skill_path: Path) -> tuple[str, str, str]:
     """Read the name and description used by the runtime from YAML frontmatter."""
     content = (skill_path / "SKILL.md").read_text(encoding="utf-8")
     lines = content.split("\n")
-    if lines[0].rstrip() != "---":
+    if lines[0] != "---":
         raise ValueError("SKILL.md missing frontmatter (no opening ---)")
 
     # An indented --- can be part of a YAML block scalar. Retain the final
     # newline of the YAML document so its own chomping indicators apply.
     for i, line in enumerate(lines[1:], 1):
-        if line.rstrip() == "---":
+        if line.rstrip(" \t") == "---":
             break
     else:
         raise ValueError("SKILL.md missing frontmatter (no closing ---)")
