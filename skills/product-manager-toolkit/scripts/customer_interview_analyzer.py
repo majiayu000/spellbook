@@ -13,6 +13,7 @@ import sys
 PAIN_PATTERNS = (
     r"\b(frustrat(?:ed|ing)|annoy(?:ed|ing)|pain|problem|hard|difficult|slow|confusing|blocked)\b",
     r"\b(can['’]t|cannot|unable|struggle|waste|manual|too many steps)\b",
+    r"(?:\b(?:is|are|was|were|remains?)|['’](?:s|re))\s+broken\b|\b(?:i|we)\s+hate\b",
 )
 
 REQUEST_INTENT_PATTERNS = (
