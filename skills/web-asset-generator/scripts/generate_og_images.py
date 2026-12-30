@@ -237,8 +237,11 @@ def main() -> int:
                 target = output_dir / filename
                 if target.exists() and source.samefile(target):
                     raise ValueError(f"output {target} would overwrite input {source}")
+        # A slogan can fit both landscape cards but fail on the square card.
+        # Finish every layout before replacing any existing card.
+        cards = {}
         for filename, size in OUTPUTS.items():
-            image = make_image(
+            cards[filename] = make_image(
                 size,
                 source_image=source_image,
                 text=args.text,
@@ -246,6 +249,7 @@ def main() -> int:
                 bg_color=bg_color,
                 text_color=text_color,
             )
+        for filename, image in cards.items():
             path = output_dir / filename
             image.convert("RGB").save(path, quality=92)
             print(path)
