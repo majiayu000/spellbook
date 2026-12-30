@@ -77,6 +77,7 @@ def should_exclude(rel_path: Path) -> bool:
 def collect_package_entries(skill_path: Path):
     """Collect package entries after rejecting unsafe filesystem paths."""
     entries = []
+    seen_arcnames: set[Path] = set()
     skill_root_name = safe_paths.safe_kebab_name(skill_path.name, kind="skill directory name")
 
     for file_path in skill_path.rglob('*'):
@@ -92,6 +93,9 @@ def collect_package_entries(skill_path: Path):
         resolved_file = file_path.resolve(strict=True)
         if not safe_paths.is_relative_to(resolved_file, skill_path):
             raise ValueError(f"Refusing to package file outside skill folder: {arcname}")
+        if arcname in seen_arcnames:
+            raise ValueError(f"Multiple skill files map to the same archive member: {arcname}")
+        seen_arcnames.add(arcname)
         entries.append((file_path, arcname))
 
     return entries
