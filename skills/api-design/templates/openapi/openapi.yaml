@@ -282,7 +282,7 @@ components:
     BadRequest:
       description: Bad request
       content:
-        application/json:
+        application/problem+json:
           schema:
             $ref: '#/components/schemas/Error'
           example:
@@ -294,7 +294,7 @@ components:
     Unauthorized:
       description: Unauthorized
       content:
-        application/json:
+        application/problem+json:
           schema:
             $ref: '#/components/schemas/Error'
           example:
@@ -306,7 +306,7 @@ components:
     NotFound:
       description: Resource not found
       content:
-        application/json:
+        application/problem+json:
           schema:
             $ref: '#/components/schemas/Error'
           example:
@@ -318,7 +318,7 @@ components:
     Conflict:
       description: Conflict
       content:
-        application/json:
+        application/problem+json:
           schema:
             $ref: '#/components/schemas/Error'
           example:
@@ -330,7 +330,7 @@ components:
     ValidationError:
       description: Validation error
       content:
-        application/json:
+        application/problem+json:
           schema:
             $ref: '#/components/schemas/Error'
           example:
@@ -358,7 +358,7 @@ components:
           schema:
             type: integer
       content:
-        application/json:
+        application/problem+json:
           schema:
             $ref: '#/components/schemas/Error'
           example:
