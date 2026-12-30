@@ -11,10 +11,13 @@ const page = path.resolve(process.argv[2] || 'page.html');
 const out = process.argv[3] || page.replace(/\.html$/, '');
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined });
 const errors = [];
-for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
-  const p = await browser.newPage({ viewport, isMobile: name === 'phone' });
+function collectErrors(p, name) {
   p.on('pageerror', (e) => errors.push(`${name}: ${e}`));
   p.on('console', (m) => m.type() === 'error' && errors.push(`${name}: ${m.text()}`));
+}
+for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
+  const p = await browser.newPage({ viewport, isMobile: name === 'phone' });
+  collectErrors(p, name);
   await p.goto('file://' + page);
   await p.waitForTimeout(2500);
   await p.screenshot({ path: `${out}-${name}.png` });
@@ -33,9 +36,11 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['pho
   await p.close();
 }
 const still = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+collectErrors(still, 'reduced motion');
 await still.goto('file://' + page);
 await still.waitForTimeout(1500);
 await still.screenshot({ path: `${out}-reduced.png` });
 console.log(`reduced motion: ${out}-reduced.png (should be one still frame)`);
-console.log(errors.length ? 'ERRORS\n' + errors.join('\n') : 'no errors');
 await browser.close();
+console.log(errors.length ? 'ERRORS\n' + errors.join('\n') : 'no errors');
+process.exitCode = errors.length ? 1 : 0;
