@@ -54,11 +54,17 @@ def collect(case: str, arm: str, model: str) -> dict:
         for event in events:
             if not isinstance(event, dict) or not isinstance(event.get("type"), str):
                 return {**record, "status": "invalid_event"}
-            if event["type"] != "item.completed":
+            # A started or updated unexpected item also contaminates the
+            # experiment, even if it never produces a completed item.
+            if "item" not in event and not event["type"].startswith("item."):
                 continue
             item = event.get("item")
             if not isinstance(item, dict) or not isinstance(item.get("type"), str):
                 return {**record, "status": "invalid_event"}
+            if item["type"] not in {"agent_message", "reasoning", "mcp_tool_call"}:
+                return {**record, "status": "unexpected_item"}
+            if event["type"] != "item.completed":
+                continue
             if item["type"] == "agent_message" and not isinstance(item.get("text"), str):
                 return {**record, "status": "invalid_event"}
             if item["type"] == "mcp_tool_call" and not all(
@@ -82,8 +88,6 @@ def collect(case: str, arm: str, model: str) -> dict:
         record["calls"] = calls
         messages = [i["text"] for i in items if i["type"] == "agent_message"]
         turns = [e for e in events if e.get("type") == "turn.completed"]
-        if any(i["type"] not in {"agent_message", "reasoning", "mcp_tool_call"} for i in items):
-            return {**record, "status": "unexpected_item"}
         if not messages or len(turns) != 1:
             return {**record, "status": "incomplete"}
         if not messages[-1].strip():
