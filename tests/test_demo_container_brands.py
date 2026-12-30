@@ -24,6 +24,12 @@ class DemoContainerTests(unittest.TestCase):
             ("MP4 as MOV", {"major_brand": "isom", "compatible_brands": "isomiso2mp41"}, "mov", False),
             ("MP4 as MP4", {"major_brand": "isom", "compatible_brands": "isomiso2mp41"}, "mp4", True),
             ("explicit MP4", {"major_brand": "mp42"}, "mov", False),
+            ("3GP as 3GP", {"major_brand": "3gp4"}, "3gp", True),
+            ("3GP as MP4", {"major_brand": "3gp4"}, "mp4", False),
+            ("3GP as 3G2", {"major_brand": "3gp4"}, "3g2", False),
+            ("3G2 as 3G2", {"major_brand": "3g2a"}, "3g2", True),
+            ("3G2 as MOV", {"major_brand": "3g2a"}, "mov", False),
+            ("3G2 as 3GP", {"major_brand": "3g2a"}, "3gp", False),
             ("unknown brand", {}, "mp4", True),
         ):
             with self.subTest(case=label):
