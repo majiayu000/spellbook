@@ -34,7 +34,13 @@ class PrototypeParser(HTMLParser):
     def handle_starttag(
         self, tag: str, attrs: list[tuple[str, str | None]]
     ) -> None:
-        normalized = {key.lower(): (value or "") for key, value in attrs}
+        normalized: dict[str, str] = {}
+        for key, value in attrs:
+            name = key.lower()
+            if name in normalized:
+                self.errors.append(f"duplicate HTML attribute: {name}")
+                continue
+            normalized[name] = value or ""
         normalized_tag = tag.lower()
         if normalized_tag == "script":
             self.script_count += 1
