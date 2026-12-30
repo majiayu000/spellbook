@@ -24,7 +24,14 @@ ap.add_argument("--samples", type=int, default=16)
 ap.add_argument("--crf", type=int, default=17)
 a = ap.parse_args()
 html, out = Path(a.html).resolve(), Path(a.out).resolve()
+if out.suffix.lower() != ".mp4":
+    ap.error("output must have an .mp4 extension")
 wav = out.with_suffix(".wav")
+paths = (html, out, wav.resolve())
+for i, left in enumerate(paths):
+    for right in paths[i + 1:]:
+        if left == right or (left.exists() and right.exists() and left.samefile(right)):
+            ap.error("input, MP4 output, and WAV sidecar must be distinct files")
 silent = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False).name
 
 ff = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "image2pipe", "-c:v", "mjpeg", "-r", str(a.fps), "-i", "-",
