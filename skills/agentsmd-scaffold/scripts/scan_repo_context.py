@@ -92,10 +92,28 @@ SOURCE_EXTENSIONS = {
 
 def iter_files(root: Path):
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [d for d in dirnames if d not in IGNORE_DIRS]
         current = Path(dirpath)
+        dirnames[:] = [
+            d for d in dirnames
+            if d not in IGNORE_DIRS and not (current / d).is_symlink()
+        ]
         for filename in filenames:
-            yield current / filename
+            path = current / filename
+            if path.is_symlink():
+                # A repository context link may point to a local router, but
+                # must not extend the scan to another checkout or the host.
+                try:
+                    target = path.resolve(strict=True)
+                    relative = target.relative_to(root)
+                except (OSError, RuntimeError, ValueError):
+                    continue
+                if any(part in IGNORE_DIRS for part in relative.parts[:-1]):
+                    continue
+            else:
+                target = path
+            # Skip dangling links and non-regular files (such as FIFOs).
+            if target.is_file():
+                yield path
 
 
 def rel(path: Path, root: Path) -> str:
@@ -205,7 +223,7 @@ def command_hints(root: Path, manifests: list[Path]) -> list[dict[str, str]]:
 
 def top_level_source_file_count(root: Path, dirname: str) -> int:
     directory = root / dirname
-    if not directory.is_dir():
+    if directory.is_symlink() or not directory.is_dir():
         return 0
     count = 0
     for path in iter_files(directory):
@@ -221,7 +239,7 @@ def scoped_agent_candidates(root: Path, high_context: list[Path]) -> list[dict[s
     candidates = []
     for dirname, focus in sorted(SCOPED_AGENT_DIRS.items()):
         directory = root / dirname
-        if not directory.is_dir():
+        if directory.is_symlink() or not directory.is_dir():
             continue
         candidate_path = f"{dirname}/AGENTS.md"
         if candidate_path in existing:

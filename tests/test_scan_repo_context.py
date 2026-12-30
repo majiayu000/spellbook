@@ -63,6 +63,75 @@ class TestScanRepoContext(unittest.TestCase):
                             "children": count, "source_files_sampled": min(count, 5),
                         })
 
+    def create_symlink(self, path, target, *, directory=False):
+        try:
+            path.symlink_to(target, target_is_directory=directory)
+        except (OSError, NotImplementedError) as exc:
+            self.skipTest(f"symlinks unavailable: {exc}")
+
+    def test_context_links_stay_within_requested_repo(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            root = base / "repo"
+            root.mkdir()
+            outside = base / "neighbor"
+            outside.mkdir()
+            (outside / "outside.md").write_text("# Outside fixture\nnever count me\n", encoding="utf-8")
+            (root / "AGENTS.md").write_text("# Repo fixture\n", encoding="utf-8")
+            self.create_symlink(root / "README.md", outside / "outside.md")
+            self.create_symlink(root / "CLAUDE.md", root / "AGENTS.md")
+            ignored = root / "node_modules"
+            ignored.mkdir()
+            (ignored / "rules.md").write_text("# Ignored fixture\n", encoding="utf-8")
+            self.create_symlink(root / "RULES.md", ignored / "rules.md")
+
+            for skill, flags in MODES:
+                with self.subTest(skill=skill, flags=flags):
+                    result = scan(skill, flags, root)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    if flags:
+                        paths = [item["path"] for item in json.loads(result.stdout)["high_context_files"]]
+                        self.assertEqual(paths, ["AGENTS.md", "CLAUDE.md"])
+                    else:
+                        self.assertIn("- `AGENTS.md`: 1 lines", result.stdout)
+                        self.assertIn("- `CLAUDE.md`: 1 lines", result.stdout)
+                        self.assertNotIn("- `README.md`:", result.stdout)
+                        self.assertNotIn("- `RULES.md`:", result.stdout)
+
+    def test_dangling_context_link_is_not_a_read_error(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "AGENTS.md").write_text("# Repo fixture\n", encoding="utf-8")
+            self.create_symlink(root / "CLAUDE.md", root / "missing.md")
+
+            for skill, flags in MODES:
+                with self.subTest(skill=skill, flags=flags):
+                    result = scan(skill, flags, root)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    if flags:
+                        paths = [item["path"] for item in json.loads(result.stdout)["high_context_files"]]
+                        self.assertEqual(paths, ["AGENTS.md"])
+                    else:
+                        self.assertIn("- `AGENTS.md`: 1 lines", result.stdout)
+                        self.assertNotIn("- `CLAUDE.md`:", result.stdout)
+
+    def test_scaffold_does_not_infer_scopes_from_external_linked_sources(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            root = base / "repo"
+            root.mkdir()
+            outside = base / "neighbor"
+            outside.mkdir()
+            (outside / "outside.js").write_text("// neighbor fixture\n", encoding="utf-8")
+            self.create_symlink(root / "packages", outside, directory=True)
+            src = root / "src"
+            src.mkdir()
+            self.create_symlink(src / "linked.js", outside / "outside.js")
+
+            result = scan("agentsmd-scaffold", ("--json",), root)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout)["scoped_agent_candidates"], [])
+
     def test_empty_and_populated_directories_still_scan(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
