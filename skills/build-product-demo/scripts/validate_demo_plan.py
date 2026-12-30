@@ -223,12 +223,16 @@ def validate_plan(plan: object) -> list[str]:
                 relation = "gap" if boundary_delta > 0 else "overlap"
                 errors.append(f"{prefix} has a {relation}: expected start {previous_end:.3f}, got {start:.3f}")
             beat_duration = end - start
+            # The endpoint tolerance permits an encoding/rounding pad, but
+            # time outside the declared playback cannot satisfy a surface ratio.
+            playback_end = min(end, duration) if is_number(duration) else end
+            playback_duration = max(0.0, playback_end - max(0.0, start))
             if beat_type == "title":
-                explanatory_duration += beat_duration
+                explanatory_duration += playback_duration
             elif surface == "native":
-                native_duration += beat_duration
+                native_duration += playback_duration
             elif surface == "title" or surface == "composite":
-                explanatory_duration += beat_duration
+                explanatory_duration += playback_duration
             if beat_type == "hold":
                 hold_intervals.append((float(start), float(end)))
             if beat_type == "normal" and is_number(max_gap) and max_gap > 0 and beat_duration > max_gap + TOLERANCE_SECONDS:
