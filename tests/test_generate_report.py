@@ -140,3 +140,28 @@ class OptimizationReportTests(unittest.TestCase):
         self.assertIn("0/1 (test)", report)
         self.assertIn('class="score score-bad">0/3</span>', report)
         self.assertNotIn("<td>N/A</td>", report)
+
+    def test_untrusted_summary_and_iteration_are_literal_html_text(self):
+        from html import escape
+        from html.parser import HTMLParser
+
+        class MarkerParser(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.markers = []
+
+            def handle_starttag(self, tag, attrs):
+                if ("data-fixture", "report-value") in attrs:
+                    self.markers.append(tag)
+
+        marker = '<em data-fixture="report-value">A & B</em>'
+        for field in ("best_score", "iterations_run", "train_size", "test_size", "iteration"):
+            with self.subTest(field=field):
+                row = {field: marker} if field == "iteration" else {}
+                metadata = {} if row else {field: marker}
+                report = self.render(row, **metadata)
+                parser = MarkerParser()
+                parser.feed(report)
+                self.assertEqual(parser.markers, [])
+                self.assertIn(escape(marker), report)
+                self.assertNotIn(marker, report)

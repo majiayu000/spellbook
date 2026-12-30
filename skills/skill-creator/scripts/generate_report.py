@@ -13,6 +13,11 @@ import sys
 from pathlib import Path
 
 
+def escape_text(value: object) -> str:
+    """Render a JSON report value as HTML text, never markup."""
+    return html.escape(str(value))
+
+
 def generate_html(data: dict, auto_refresh: bool = False, skill_name: str = "") -> str:
     """Generate HTML report from loop output data. If auto_refresh is True, adds a meta refresh tag."""
     history = data.get("history", [])
@@ -174,8 +179,8 @@ def generate_html(data: dict, auto_refresh: bool = False, skill_name: str = "") 
     <div class="summary">
         <p><strong>Original:</strong> {html.escape(data.get('original_description', 'N/A'))}</p>
         <p class="best"><strong>Best:</strong> {html.escape(best_description)}</p>
-        <p><strong>Best Score:</strong> {best_score} {'(test)' if use_test else '(train)'}</p>
-        <p><strong>Iterations:</strong> {data.get('iterations_run', 0)} | <strong>Train:</strong> {data.get('train_size', '?')} | <strong>Test:</strong> {data.get('test_size', '?')}</p>
+        <p><strong>Best Score:</strong> {escape_text(best_score)} {'(test)' if use_test else '(train)'}</p>
+        <p><strong>Iterations:</strong> {escape_text(data.get('iterations_run', 0))} | <strong>Train:</strong> {escape_text(data.get('train_size', '?'))} | <strong>Test:</strong> {escape_text(data.get('test_size', '?'))}</p>
     </div>
 """)
 
@@ -270,7 +275,7 @@ def generate_html(data: dict, auto_refresh: bool = False, skill_name: str = "") 
         row_class = "best-row" if iteration == best_iter else ""
 
         html_parts.append(f"""            <tr class="{row_class}">
-                <td>{iteration}</td>
+                <td>{escape_text(iteration)}</td>
                 <td><span class="score {train_class}">{train_correct}/{train_runs}</span></td>
                 <td>{test_score}</td>
                 <td class="description">{html.escape(description)}</td>
