@@ -318,7 +318,15 @@ class SkillEntry:
 
 def with_reviews(entries: list[SkillEntry]) -> list[SkillEntry]:
     """Attach editorial reviews to public docs, leaving installer metadata unchanged."""
-    reviews = json.loads(REVIEWS_FILE.read_text(encoding="utf-8"))
+    def unique_members(pairs: list[tuple[str, object]]) -> dict[str, object]:
+        result: dict[str, object] = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError(f"skill_reviews.json contains duplicate member {key!r}")
+            result[key] = value
+        return result
+
+    reviews = json.loads(REVIEWS_FILE.read_text(encoding="utf-8"), object_pairs_hook=unique_members)
     if not isinstance(reviews, dict):
         raise ValueError("skill_reviews.json must map skill names to reviews")
     unknown = reviews.keys() - {entry.install_name for entry in entries}
