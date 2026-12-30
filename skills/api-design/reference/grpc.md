@@ -182,23 +182,26 @@ call.write({ content: 'How are you?' });
 
 ### Standard Status Codes
 
+See the [official status-code guide](https://grpc.io/docs/guides/status-codes/) for detailed usage and retry semantics.
+
 | Code | Name | When to Use |
 |------|------|-------------|
 | 0 | OK | Success |
 | 1 | CANCELLED | Client cancelled |
 | 2 | UNKNOWN | Unknown error |
 | 3 | INVALID_ARGUMENT | Bad request |
-| 4 | DEADLINE_EXCEEDED | Timeout |
+| 4 | DEADLINE_EXCEEDED | Deadline expired; the operation may already have completed |
 | 5 | NOT_FOUND | Resource not found |
 | 6 | ALREADY_EXISTS | Duplicate |
 | 7 | PERMISSION_DENIED | Forbidden |
-| 8 | RESOURCE_EXHAUSTED | Rate limited |
+| 8 | RESOURCE_EXHAUSTED | Quota or another resource exhausted |
 | 9 | FAILED_PRECONDITION | Invalid state |
 | 10 | ABORTED | Concurrency conflict |
 | 11 | OUT_OF_RANGE | Invalid range |
 | 12 | UNIMPLEMENTED | Not implemented |
 | 13 | INTERNAL | Server error |
-| 14 | UNAVAILABLE | Service down |
+| 14 | UNAVAILABLE | Service unavailable; retry only when safe |
+| 15 | DATA_LOSS | Unrecoverable data loss or corruption |
 | 16 | UNAUTHENTICATED | Not authenticated |
 
 ### Rich Error Details
