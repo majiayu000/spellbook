@@ -129,7 +129,8 @@ Baseline: 10% conversion
 MDE: 2% (absolute), 20% (relative)
 α = 0.05, Power = 0.80
 
-Required: ~2,000 users per variant
+Required: ~3,600 users per variant (simplified estimate)
+Use a two-proportion power calculation with both baseline and target conversion rates for the final sample-size plan.
 ```
 
 ### Online Sample Size Calculators
