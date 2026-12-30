@@ -12,7 +12,7 @@ pub enum Commands {
         #[arg(required = true)]
         files: Vec<std::path::PathBuf>,
 
-        /// Output directory
+        /// Output directory (existing files are never overwritten)
         #[arg(short, long, default_value = "output")]
         output: std::path::PathBuf,
 
