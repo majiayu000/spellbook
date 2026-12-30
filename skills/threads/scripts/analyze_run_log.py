@@ -67,7 +67,19 @@ def _native_evidence(record: JSONObject) -> JSONObject:
 
 
 def _spawned_agents(record: JSONObject) -> list[JSONObject]:
-    return valid_spawned_agents(record)
+    # One agent can have repeated evidence rows, including either ID alias.
+    # Count the distinct identities within each run, not the number of rows.
+    seen: set[str] = set()
+    distinct: list[JSONObject] = []
+    for agent in valid_spawned_agents(record):
+        agent_id = agent.get("agent_id_or_thread_id") or agent.get("tool_agent_id")
+        if not isinstance(agent_id, str):
+            continue
+        identity = agent_id.strip()
+        if identity not in seen:
+            seen.add(identity)
+            distinct.append(agent)
+    return distinct
 
 
 def _explicit_thread_request(record: JSONObject) -> bool:
