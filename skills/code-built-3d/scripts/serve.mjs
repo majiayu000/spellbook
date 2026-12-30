@@ -11,7 +11,15 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 export function serve(dir, port = 0) {
   const root = path.resolve(dir);
   const server = http.createServer((req, res) => {
-    const p = path.join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname));
+    let p;
+    try {
+      const pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+      if (pathname.includes('\0')) throw new URIError('NUL in path');
+      p = path.join(root, pathname);
+    } catch {
+      res.writeHead(400).end('bad request');
+      return;
+    }
     if (!p.startsWith(root)) { res.writeHead(403).end(); return; }
     const f = fs.existsSync(p) && fs.statSync(p).isDirectory() ? path.join(p, 'demo.html') : p;
     fs.readFile(f, (err, buf) => {
