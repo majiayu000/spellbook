@@ -39,5 +39,31 @@ class CharacterInstallTests(unittest.TestCase):
                     self.assertEqual(character.read_bytes(), source)
 
 
+    def test_invalid_film_markers_do_not_modify_existing_files(self):
+        for title, original in (
+            ("reversed", END + b"\nworld();\n" + START),
+            ("duplicate character", START + b"\n" + START + b"\n" + END),
+            ("duplicate world", START + b"\n" + END + b"\n" + END),
+            ("missing character", END + b"\nworld();"),
+            ("missing world", START + b"\nold();"),
+        ):
+            with self.subTest(title=title), tempfile.TemporaryDirectory() as directory:
+                film = Path(directory) / "film.html"
+                character = Path(directory) / "character.js"
+                source = b"/* ========== CHARACTER: new */\nhero();"
+                film.write_bytes(original)
+                character.write_bytes(source)
+                result = subprocess.run(
+                    [sys.executable, str(SCRIPT), str(character), str(film)],
+                    capture_output=True, check=False, timeout=10,
+                )
+                self.assertEqual(film.read_bytes(), original, title)
+                self.assertEqual(character.read_bytes(), source, title)
+                self.assertNotEqual(result.returncode, 0, title)
+                self.assertEqual(result.stdout, b"")
+                self.assertIn(b"marker", result.stderr)
+                self.assertNotIn(b"Traceback", result.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
