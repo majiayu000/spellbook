@@ -59,6 +59,15 @@ def safe_output_path(base: Path, candidate: Path | str, *, kind: str = "output")
     output = Path(os.path.normpath(base_path / candidate_path))
     if not is_relative_to(output, base_path):
         raise UnsafePathError(f"{kind} escapes destination directory: {output}")
+    # Check existing symlink components, including dangling targets, before
+    # returning the lexical output path. This checks containment at validation
+    # time; it does not prevent concurrent filesystem changes by callers.
+    try:
+        resolved_output = output.resolve(strict=False)
+    except (OSError, RuntimeError) as exc:
+        raise UnsafePathError(f"{kind} could not resolve safely: {output}") from exc
+    if not is_relative_to(resolved_output, base_path):
+        raise UnsafePathError(f"{kind} resolves outside destination directory: {output}")
     return output
 
 
