@@ -2,7 +2,7 @@
 """Regenerate references/samples.md from references/catalog.json plus the test hooks below."""
 import json, pathlib
 root = pathlib.Path(__file__).resolve().parent.parent
-cat = json.loads((root / 'references/catalog.json').read_text())
+cat = json.loads((root / 'references/catalog.json').read_text(encoding='utf-8'))
 HOOKS = {
  '01': ['`button[data-part=shell]`：唯一的按钮外壳，三种状态都是它', '`[role=status]`：读出“加载中 / 已完成”等状态'],
  '02': ['`[role=tablist]`、3 个 `[role=tab]`、`[role=tabpanel]`', '`[data-part=indicator]`：黑色胶囊，左右边缘就是它的 left/right'],
@@ -34,5 +34,5 @@ for s in cat['samples']:
             f"- 用户可能会说：{s['phrase']}", f"- 适用：{s['use_when']}", f"- 试玩：{s['gesture']}", f"- 参考实现：`assets/reference.html` 里的 `{s['implementation']}`，`reference.html?sample={s['id']}` 直接打开\n",
             '**提示词**\n', '> ' + s['prompt'] + '\n',
             '**可改项**：' + '、'.join(s['editable']) + '\n', '**验收**\n'] + [f"- {a}" for a in s['acceptance']] + ([''] + ['**补充说明**（盲测时发现提示词没写清的地方）\n'] + [f"- {n}" for n in NOTES.get(s['id'], [])] if NOTES.get(s['id']) else []) + ['', '**测试钩子**（根元素 `[data-form="%s"]`）\n' % s['id']] + [f"- {h}" for h in HOOKS[s['id']]]
-(root / 'references/samples.md').write_text('\n'.join(out) + '\n')
+(root / 'references/samples.md').write_text('\n'.join(out) + '\n', encoding='utf-8', newline='\n')
 print('wrote', root / 'references/samples.md')
