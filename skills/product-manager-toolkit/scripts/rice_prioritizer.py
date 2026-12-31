@@ -7,6 +7,7 @@ import argparse
 import csv
 import json
 import math
+from decimal import Decimal, InvalidOperation
 from fractions import Fraction
 from pathlib import Path
 import sys
@@ -169,11 +170,31 @@ def classify(score: float | Fraction, effort: float) -> str:
     return "time sink"
 
 
-def roadmap(features: list[dict[str, object]], capacity: float) -> list[dict[str, object]]:
+def parse_capacity(value: str) -> Fraction:
+    """Preserve the original decimal budget instead of rounding it through float."""
+    try:
+        decimal = Decimal(value)
+        number = float(decimal)
+    except (InvalidOperation, ValueError, OverflowError) as exc:
+        raise ValueError("capacity must be numeric") from exc
+    if not decimal.is_finite() or not math.isfinite(number):
+        raise ValueError("capacity must be finite")
+    if decimal < 0:
+        raise ValueError("capacity must be non-negative")
+    if decimal.is_zero():
+        return Fraction(0)
+    # Avoid constructing an unbounded integer denominator for extreme exponents.
+    _, digits, exponent = decimal.as_tuple()
+    if len(digits) > 4096 or abs(exponent) > 4096:
+        raise ValueError("capacity exceeds the supported exact decimal range")
+    return Fraction(decimal)
+
+
+def roadmap(features: list[dict[str, object]], capacity: float | Fraction) -> list[dict[str, object]]:
     selected = []
     # Compare normalized decimal efforts exactly, without a tolerance that
     # might admit a genuinely over-budget row.
-    limit = Fraction(str(capacity))
+    limit = capacity if isinstance(capacity, Fraction) else Fraction(str(capacity))
     used = Fraction(0)
     for feature in features:
         effort = Fraction(str(feature["effort"]))
@@ -183,7 +204,7 @@ def roadmap(features: list[dict[str, object]], capacity: float) -> list[dict[str
     return selected
 
 
-def features_with_selection(features: list[dict[str, object]], capacity: float) -> list[dict[str, object]]:
+def features_with_selection(features: list[dict[str, object]], capacity: float | Fraction) -> list[dict[str, object]]:
     selected_ids = {id(feature) for feature in roadmap(features, capacity)}
     rows = []
     for feature in features:
@@ -201,7 +222,7 @@ def write_sample(path: Path) -> None:
     print(f"Wrote sample feature CSV: {path}")
 
 
-def render_text(features: list[dict[str, object]], capacity: float) -> str:
+def render_text(features: list[dict[str, object]], capacity: float | Fraction) -> str:
     ranked = features_with_selection(features, capacity)
     lines = [
         "Feature Prioritization",
@@ -226,7 +247,7 @@ def render_text(features: list[dict[str, object]], capacity: float) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", help="Feature CSV path, or 'sample' to create sample_features.csv")
-    parser.add_argument("--capacity", type=float, default=15.0, help="Non-negative team capacity in person-months")
+    parser.add_argument("--capacity", default="15.0", help="Non-negative team capacity in person-months")
     parser.add_argument("--output", choices=["text", "json", "csv"], default="text")
     parser.add_argument("--sample-output", default="sample_features.csv")
     args = parser.parse_args()
@@ -236,19 +257,16 @@ def main() -> int:
             write_sample(Path(args.sample_output))
             return 0
 
-        if not math.isfinite(args.capacity):
-            raise ValueError("capacity must be finite")
-        if args.capacity < 0:
-            raise ValueError("capacity must be non-negative")
+        capacity = parse_capacity(args.capacity)
         features = read_features(Path(args.input))
     except (OSError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
     if args.output == "json":
-        print(json.dumps({"features": features_with_selection(features, args.capacity), "roadmap": roadmap(features, args.capacity)}, indent=2, allow_nan=False))
+        print(json.dumps({"features": features_with_selection(features, capacity), "roadmap": roadmap(features, capacity)}, indent=2, allow_nan=False))
     elif args.output == "csv":
-        ranked = features_with_selection(features, args.capacity)
+        ranked = features_with_selection(features, capacity)
         # The CSV writer emits its own line endings, including inside quoted names.
         if hasattr(sys.stdout, "reconfigure"):
             sys.stdout.reconfigure(newline="")
@@ -256,7 +274,7 @@ def main() -> int:
         writer.writeheader()
         writer.writerows(ranked)
     else:
-        print(render_text(features, args.capacity))
+        print(render_text(features, capacity))
     return 0
 
 
