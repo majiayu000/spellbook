@@ -46,7 +46,13 @@ upgrade:
 
 # Generate OpenAPI schema
 openapi:
-	uv run python -c "import json; from myapp.main import app; print(json.dumps(app.openapi(), indent=2))" > openapi.json
+	@set -eu; \
+	tmpdir=$$(mktemp -d ./.openapi.XXXXXX); \
+	trap 'rm -rf "$$tmpdir"' 0; \
+	trap 'exit 1' HUP INT TERM; \
+	uv run python -c "import json; from myapp.main import app; print(json.dumps(app.openapi(), indent=2))" > "$$tmpdir/openapi.json"; \
+	if [ -d openapi.json ]; then echo "openapi.json is a directory" >&2; exit 1; fi; \
+	mv "$$tmpdir/openapi.json" ./openapi.json
 
 # Help
 help:
