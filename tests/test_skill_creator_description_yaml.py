@@ -41,3 +41,20 @@ class SkillDescriptionYamlTests(unittest.TestCase):
                      "name: sample\ndescription: '   '", "name: sample\ndescription: ["):
             with self.subTest(body=body), self.assertRaises(ValueError):
                 self.parse("---\n" + body + "\n---\n# Still Markdown\n")
+
+    def test_opening_fence_must_match_registry_parser(self):
+        for suffix in (" ", "\t", "\u00a0", "\v", "\f"):
+            with self.subTest(suffix=suffix), self.assertRaisesRegex(ValueError, "no opening"):
+                self.parse("---" + suffix + "\nname: sample\ndescription: example\n---\nbody")
+
+    def test_only_horizontal_whitespace_can_follow_closing_fence(self):
+        for suffix in ("\u00a0", "\v", "\f", "\u2028", "\u2029"):
+            with self.subTest(suffix=suffix), self.assertRaisesRegex(ValueError, "no closing"):
+                self.parse("---\nname: sample\ndescription: example\n---" + suffix + "\nbody")
+
+    def test_horizontal_closing_whitespace_and_eof_remain_valid(self):
+        for suffix in ("", " \t"):
+            for body in ("", "\nbody"):
+                with self.subTest(suffix=suffix, body=body):
+                    document = "---\nname: sample\ndescription: example\n---" + suffix + body
+                    self.assertEqual(self.parse(document), ("sample", "example", document))
