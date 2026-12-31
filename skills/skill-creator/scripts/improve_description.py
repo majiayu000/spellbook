@@ -20,6 +20,18 @@ class InvalidGeneratedDescription(ValueError):
     """The model did not return a usable skill description."""
 
 
+def _parse_generated_description(text: str) -> str:
+    # Preserve plain-text legacy responses, but do not treat broken or
+    # conflicting protocol tags as a usable description.
+    markers = re.findall(r"<\s*/?\s*new_description\b", text, flags=re.IGNORECASE)
+    if markers:
+        match = re.search(r"<new_description>(.*?)</new_description>", text, re.DOTALL)
+        if len(markers) != 2 or match is None:
+            raise InvalidGeneratedDescription("model returned ambiguous description framing")
+        text = match.group(1)
+    return text.strip().strip('"')
+
+
 def improve_description(
     client: anthropic.Anthropic,
     skill_name: str,
@@ -135,8 +147,7 @@ Please respond with only the new description text in <new_description> tags, not
             text += block.text
 
     # Parse out the <new_description> tags
-    match = re.search(r"<new_description>(.*?)</new_description>", text, re.DOTALL)
-    description = match.group(1).strip().strip('"') if match else text.strip().strip('"')
+    description = _parse_generated_description(text)
 
     # Log the transcript
     transcript: dict = {
@@ -174,8 +185,7 @@ Please respond with only the new description text in <new_description> tags, not
             elif block.type == "text":
                 shorten_text += block.text
 
-        match = re.search(r"<new_description>(.*?)</new_description>", shorten_text, re.DOTALL)
-        shortened = match.group(1).strip().strip('"') if match else shorten_text.strip().strip('"')
+        shortened = _parse_generated_description(shorten_text)
 
         transcript["rewrite_prompt"] = shorten_prompt
         transcript["rewrite_thinking"] = shorten_thinking
