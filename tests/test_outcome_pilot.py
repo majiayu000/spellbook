@@ -161,6 +161,23 @@ def test_audit_checks_line_on_every_finding(line):
     assert not summarize.check_json("audit", json.dumps({"findings": findings}))
 
 
+@pytest.mark.parametrize(("case", "valid", "field", "ambiguous"), [
+    ("discovery", '{"completed":1,"blocked_install":["A","B"],"decision":"improve-first-run",'
+     '"evidence":"A","experiment":"test","question":"why?"}',
+     '"completed":1', r'"completed":0,"\u0063ompleted":1'),
+    ("trends", '{"leaders":[{"name":"magnitudedev/magnitude","gain":6347},'
+     '{"name":"dmtrKovalenko/fframes","gain":1789}],"unknown":["grapedjuice/ytm-rs"],'
+     '"sum_known":9711,"observation":"snapshot"}',
+     '"gain":6347', '"gain":0,"gain":6347'),
+    ("audit", '{"findings":[{"line":3,"problem":"cache","witness":"a"},'
+     '{"line":5,"problem":"discount","witness":"b"},{"line":13,"problem":"write","witness":"c"}]}',
+     '"line":5', '"line":99,"line":5'),
+])
+def test_json_scores_reject_conflicting_fields(case, valid, field, ambiguous):
+    assert summarize.check_json(case, valid) == []
+    assert summarize.check_json(case, valid.replace(field, ambiguous)) == ["duplicate JSON field"]
+
+
 def test_unknown_is_not_zero_or_missing():
     raw = {"leaders": [{"name": "magnitudedev/magnitude", "gain": 6347},
                        {"name": "dmtrKovalenko/fframes", "gain": 1789}],

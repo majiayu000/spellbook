@@ -11,10 +11,23 @@ def nonempty(value: object) -> bool:
     return isinstance(value, str) and bool(value.strip())
 
 
+class DuplicateField(ValueError):
+    """One JSON object contains multiple members with the same decoded name."""
+
+
+def unique_fields(pairs: list[tuple[str, object]]) -> dict:
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise DuplicateField
+    return obj
+
+
 def check_json(task: str, raw: str) -> list[str]:
     """Check facts and structure only. Inspect reasoning and witnesses separately."""
     try:
-        data = json.loads(raw)
+        data = json.loads(raw, object_pairs_hook=unique_fields)
+    except DuplicateField:
+        return ["duplicate JSON field"]
     except json.JSONDecodeError:
         return ["invalid JSON"]
     if not isinstance(data, dict):
