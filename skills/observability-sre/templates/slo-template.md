@@ -167,9 +167,9 @@ Weekly_Allowed_Downtime = 10,080 * 0.001 = 10.08 minutes
   # Burning 14.4x (will exhaust budget in 2 days)
   expr: |
     (
-      slo:service_availability:ratio < 0.856  # 99.9% - (14.4 * 0.1%) = 98.56%
+      slo:service_availability:ratio < 0.9856  # 100% - (14.4 * 0.1%) = 98.56%
       and
-      slo:service_availability:ratio_1h < 0.856
+      slo:service_availability:ratio_1h < 0.9856
     )
   for: 2m
   labels:
@@ -182,9 +182,9 @@ Weekly_Allowed_Downtime = 10,080 * 0.001 = 10.08 minutes
   # Burning 6x (will exhaust budget in 5 days)
   expr: |
     (
-      slo:service_availability:ratio < 0.94  # 99.9% - (6 * 0.1%) = 99.4%
+      slo:service_availability:ratio < 0.994  # 100% - (6 * 0.1%) = 99.4%
       and
-      slo:service_availability:ratio_6h < 0.94
+      slo:service_availability:ratio_6h < 0.994
     )
   for: 15m
   labels:
@@ -196,9 +196,9 @@ Weekly_Allowed_Downtime = 10,080 * 0.001 = 10.08 minutes
   # Burning 3x (will exhaust budget in 10 days)
   expr: |
     (
-      slo:service_availability:ratio < 0.97  # 99.9% - (3 * 0.1%) = 99.7%
+      slo:service_availability:ratio < 0.997  # 100% - (3 * 0.1%) = 99.7%
       and
-      slo:service_availability:ratio_1d < 0.97
+      slo:service_availability:ratio_1d < 0.997
     )
   for: 1h
   labels:
