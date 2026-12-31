@@ -966,12 +966,14 @@
       ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
     const split = (s) => segmenter ? Array.from(segmenter.segment(s), part => part.segment) : Array.from(s);
     const letters = split(final), noise = split(chars);
-    let raf = 0;
+    let raf = 0, destroyed = false;
     function play() {
+      if (destroyed) return;
       cancelAnimationFrame(raf);
       if (reducedMotion()) { el.textContent = final; return; }
       const t0 = performance.now();
       const step = (now) => {
+        if (destroyed) return;
         if (reducedMotion()) { el.textContent = final; return; }
         const e = now - t0;
         let out = '', done = true;
@@ -994,7 +996,11 @@
     }
     return {
       play,
-      destroy() { cancelAnimationFrame(raf); el.textContent = final; el.removeEventListener('pointerenter', play); io && io.disconnect(); },
+      destroy() {
+        if (destroyed) return;
+        destroyed = true;
+        cancelAnimationFrame(raf); el.textContent = final; el.removeEventListener('pointerenter', play); io && io.disconnect();
+      },
     };
   }
 
