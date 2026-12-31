@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import datetime, timezone
 from typing import Any
@@ -222,6 +223,13 @@ def normalize_record(raw: Any, allow_extra: bool = False) -> dict[str, Any]:
 
     record.setdefault("schema_version", 1)
     record["recorded_at_utc"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    # Python accepts NaN/Infinity (including an overflowing JSON exponent),
+    # but JSONL consumers need standard JSON. Validate the redacted output
+    # before either --validate-only success or a durable append.
+    try:
+        json.dumps(record, allow_nan=False)
+    except ValueError as exc:
+        raise ValueError("run log record contains invalid JSON numbers") from exc
     return record
 
 
