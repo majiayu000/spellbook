@@ -31,7 +31,7 @@ LOCAL_SUPPORT_REF_RE = re.compile(
     r"/[^\s`'\"<>\[\]()]+\.[^\s`'\"<>\[\]()]+)"
 )
 
-MARKDOWN_LINK_RE = re.compile(r"\[[^\]]+\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
+MARKDOWN_LINK_RE = re.compile(r"\[[^\]]+\]\((<[^<>\r\n]*>|[^)\s]+)(?:\s+\"[^\"]*\")?\)")
 
 STRICT_PLACEHOLDER_RE = re.compile(
     r"(?<!\{)\{(?:SCRIPT|ARGS|ARGUMENTS)\}(?!\})|<TODO>"
@@ -127,8 +127,22 @@ def local_support_references(
     seen: set[str] = set()
 
     candidates: list[tuple[str, str]] = []
-    candidates.extend(("markdown-link", match.group(1)) for match in MARKDOWN_LINK_RE.finditer(body))
-    candidates.extend(("plain-reference", match.group(1)) for match in LOCAL_SUPPORT_REF_RE.finditer(body))
+    links = list(MARKDOWN_LINK_RE.finditer(body))
+    candidates.extend(("markdown-link", match.group(1)) for match in links)
+    # A bracketed destination can contain spaces. Do not scan part of it
+    # again as a separate plain reference (e.g. <references/a.md notes.md>).
+    angle_targets = iter(
+        match.span(1) for match in links
+        if match.group(1).startswith("<") and match.group(1).endswith(">")
+    )
+    target_span = next(angle_targets, None)
+    for match in LOCAL_SUPPORT_REF_RE.finditer(body):
+        offset = match.start(1)
+        while target_span is not None and target_span[1] <= offset:
+            target_span = next(angle_targets, None)
+        if target_span is not None and target_span[0] <= offset:
+            continue
+        candidates.append(("plain-reference", match.group(1)))
 
     for source, raw_ref in candidates:
         ref = _support_ref_candidate(raw_ref)
