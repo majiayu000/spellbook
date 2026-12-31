@@ -10,6 +10,7 @@ fi
 
 snapshot_cwd="$(pwd -P)"
 manifest_root="$snapshot_cwd"
+snapshot_status=0
 
 printf '# Flowguard State Snapshot\n\n'
 printf 'snapshot_time: %s\n' "$(date '+%Y-%m-%d %H:%M:%S %z')"
@@ -60,27 +61,52 @@ if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   printf 'upstream: %s\n' "${upstream:-none}"
 
   printf '\n### Status Short\n'
-  if ! git -C "$repo_root" status --short; then
+  if status_short="$(git -C "$repo_root" status --short)"; then
+    [ -z "$status_short" ] || printf '%s\n' "$status_short"
+  else
+    printf 'unavailable: git status failed\n'
     printf 'error: git status failed\n' >&2
+    snapshot_status=2
   fi
 
   printf '\n### Changed Files\n'
-  changed_files="$(git -C "$repo_root" diff --name-only 2>/dev/null || true)"
-  staged_files="$(git -C "$repo_root" diff --cached --name-only 2>/dev/null || true)"
-  untracked_files="$(git -C "$repo_root" ls-files --others --exclude-standard 2>/dev/null || true)"
+  listing_failed=0
+  if ! changed_files="$(git -C "$repo_root" diff --name-only 2>/dev/null)"; then
+    changed_files=""
+    printf 'error: git diff --name-only failed\n' >&2
+    listing_failed=1
+  fi
+  if ! staged_files="$(git -C "$repo_root" diff --cached --name-only 2>/dev/null)"; then
+    staged_files=""
+    printf 'error: git diff --cached --name-only failed\n' >&2
+    listing_failed=1
+  fi
+  if ! untracked_files="$(git -C "$repo_root" ls-files --others --exclude-standard 2>/dev/null)"; then
+    untracked_files=""
+    printf 'error: git ls-files --others failed\n' >&2
+    listing_failed=1
+  fi
+  if [ "$listing_failed" -ne 0 ]; then
+    printf 'incomplete: one or more Git file listings failed\n'
+    snapshot_status=2
+  fi
   if [ -n "$changed_files" ] || [ -n "$staged_files" ] || [ -n "$untracked_files" ]; then
     {
       printf '%s\n' "$changed_files"
       printf '%s\n' "$staged_files"
       printf '%s\n' "$untracked_files"
     } | sed '/^$/d' | sort -u
-  else
+  elif [ "$listing_failed" -eq 0 ]; then
     printf 'none\n'
   fi
 
   printf '\n### Diff Stat\n'
-  if ! git -C "$repo_root" diff --stat; then
+  if diff_stat="$(git -C "$repo_root" diff --stat)"; then
+    [ -z "$diff_stat" ] || printf '%s\n' "$diff_stat"
+  else
+    printf 'unavailable: git diff --stat failed\n'
     printf 'error: git diff --stat failed\n' >&2
+    snapshot_status=2
   fi
 else
   printf 'inside_work_tree: no\n'
@@ -95,3 +121,5 @@ printf '\n## Verification Hints\n'
 
 printf '\n## Handoff Reminder\n'
 printf 'Preserve modified files, constraint set or SPEC, verification commands, key decisions, current priority, and L1-L7 summary when VibeGuard applies.\n'
+
+exit "$snapshot_status"
