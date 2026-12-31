@@ -1,4 +1,4 @@
-.PHONY: build run dev test lint clean tidy upgrade help
+.PHONY: build run dev test test-coverage lint fmt vet clean tidy upgrade download check mock help
 
 APP_NAME=myapp
 BUILD_DIR=bin
