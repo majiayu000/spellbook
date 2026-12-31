@@ -198,6 +198,7 @@ def declared_requirements(
     requirements_path: Path,
     seen: set[Path] | None = None,
     requirements_root: Path | None = None,
+    active: frozenset[Path] = frozenset(),
 ) -> set[str]:
     """Return normalized package names from a requirements.txt file."""
     if not requirements_path.exists():
@@ -205,10 +206,15 @@ def declared_requirements(
 
     resolved_requirements_path = requirements_path.resolve()
     requirements_root = requirements_root or resolved_requirements_path.parent
-    seen = seen or set()
+    if resolved_requirements_path in active:
+        raise RequirementParseError(
+            f"recursive requirements include: {resolved_requirements_path.relative_to(requirements_root).as_posix()}"
+        )
+    seen = set() if seen is None else seen
     if resolved_requirements_path in seen:
         return set()
     seen.add(resolved_requirements_path)
+    active = active | {resolved_requirements_path}
 
     packages: set[str] = set()
     for line in _logical_requirement_lines(requirements_path.read_text(encoding="utf-8")):
@@ -223,6 +229,7 @@ def declared_requirements(
                     _requirement_include_path(requirements_path, include_path, requirements_root),
                     seen,
                     requirements_root,
+                    active,
                 )
             )
             continue
