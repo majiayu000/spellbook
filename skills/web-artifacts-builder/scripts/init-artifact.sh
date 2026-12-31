@@ -8,13 +8,24 @@ if [[ -z "$project_name" ]]; then
 fi
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-if [[ -e "$project_name" ]]; then
+project_path="$project_name"
+if [[ "$project_path" != /* ]]; then
+  project_path="./$project_path"
+fi
+if [[ -e "$project_path" || -L "$project_path" ]]; then
   echo "error: target already exists: $project_name" >&2
   exit 1
 fi
 
-mkdir -p "$project_name/src/components/ui"
-cd "$project_name"
+# Claim the project directory exclusively. Another initializer may have
+# created it after the existence check; never write into that directory.
+mkdir -p -- "$(dirname -- "$project_path")"
+if ! mkdir -- "$project_path"; then
+  echo "error: cannot create new project target: $project_name" >&2
+  exit 1
+fi
+cd -- "$project_path"
+mkdir -p src/components/ui
 
 cat > package.json <<'JSON'
 {
@@ -188,4 +199,4 @@ cp "$script_dir/bundle-artifact.sh" scripts/bundle-artifact.sh
 chmod +x scripts/bundle-artifact.sh
 
 echo "Created artifact project: $project_name"
-echo "Next: cd $project_name && npm install && npm run dev"
+printf 'Next: cd %q && npm install && npm run dev\n' "$project_path"
