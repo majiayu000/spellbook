@@ -79,6 +79,24 @@ class ReleaseNotesTests(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertEqual(out, "First release.\n")
 
+    def test_commented_release_template_is_not_a_release(self):
+        for opening in ("<!--", "   <!-- hidden template"):
+            for ending in ("-->", ""):
+                with self.subTest(opening=opening, ending=ending):
+                    text = f"## [Unreleased]\n{opening}\n## [0.2.0] - 2026-12-07\nDraft.\n{ending}\n"
+                    with self.assertRaisesRegex(release_notes.ReleaseError, r"no ## \[0.2.0\] section"):
+                        release_notes.changelog_section(text, "0.2.0")
+
+    def test_commented_headings_and_fences_do_not_hide_the_real_release(self):
+        template = "<!--\n## [0.2.0] - 2026-12-06\n```\n-->\n"
+        body = "Approved notes.\n<!--\n## [0.1.0] - 2026-12-05\n-->\nMigration notes.\n"
+        log = template + "## [0.2.0] - 2026-12-07\n" + body + "## [0.1.0] - 2026-09-27\nOld.\n"
+        self.assertEqual(release_notes.changelog_section(log, "0.2.0"), body)
+
+    def test_fenced_comment_opener_and_closed_single_line_comment(self):
+        text = "```html\n<!--\n```\n<!-- template marker -->\n## [0.2.0] - 2026-12-07\nReal.\n"
+        self.assertEqual(release_notes.changelog_section(text, "0.2.0"), "Real.\n")
+
     def test_example_heading_cannot_stand_in_for_a_release(self):
         for marker in ("```", "~~~"):
             with self.subTest(marker=marker):
