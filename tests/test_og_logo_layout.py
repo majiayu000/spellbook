@@ -79,3 +79,26 @@ def test_input_alias_is_rejected_before_writing_cards(tmp_path, option, target, 
     assert result.stdout == ""
     assert source.read_bytes() == destination.read_bytes() == before
     assert {p.name for p in output.iterdir()} == {target}
+
+
+def test_late_layout_error_preserves_existing_bundle(tmp_path, monkeypatch, capsys):
+    import runpy
+
+    main = runpy.run_path(str(SCRIPT))["main"]
+    names = (*CARDS, "meta-tags.txt")
+    before = {name: f"previous {name}".encode() for name in names}
+    for name, data in before.items():
+        (tmp_path / name).write_bytes(data)
+
+    def render(size, **kwargs):
+        if size == (1200, 1200):
+            raise ValueError("text is too long to fit social images without truncation")
+        return Image.new("RGB", (1, 1))
+
+    monkeypatch.setitem(main.__globals__, "make_image", render)
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), str(tmp_path), "--text", "New"])
+    assert main() == 1
+    captured = capsys.readouterr()
+    assert "text is too long" in captured.err
+    assert captured.out == ""
+    assert {name: (tmp_path / name).read_bytes() for name in names} == before
