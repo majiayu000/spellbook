@@ -63,12 +63,18 @@ def main():
         if p0 in seg and segs[seg[p0]]['last'] == p0: sid = seg[p0]
         else: sid = len(segs); segs.append({'commits': [], 'fork': p0, 'last': None, 'name': None})
         seg[c['h']] = sid; segs[sid]['commits'].append(c['h']); segs[sid]['last'] = c['h']
-    for sg in segs:
+    # A merge can take an earlier commit while work continues on the same segment.
+    merge_xs = [[] for _ in segs]
+    for c in cs:
+        for parent in c['p'][1:]:
+            if parent in seg:
+                merge_xs[seg[parent]].append(X[c['h']])
+    for sid, sg in enumerate(segs):
         xs = [X[h] for h in sg['commits']]
         # X follows committer time: the fork or merge can appear on either
         # side of the branch's own commits after a rebase or clock change.
         xs.append(X[sg['fork']] if sg['fork'] in X else min(xs) - 1)
-        xs.extend(X[c['h']] for c in cs if sg['last'] in c['p'][1:])
+        xs.extend(merge_xs[sid])
         sg['span'] = (min(xs), max(xs))
     occupied = {}
     for i in sorted(range(len(segs)), key=lambda i: segs[i]['span'][0]):

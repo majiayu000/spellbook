@@ -323,5 +323,42 @@ class RepoFilmTests(unittest.TestCase):
         self.assertAlmostEqual(beats[0], self.beats(night)["G0"])
 
 
+class PartialMergeSpanTests(unittest.TestCase):
+    def test_merge_of_earlier_topic_commit_reserves_its_lane(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        import runpy
+        from unittest.mock import patch
+
+        # The topic continues past "picked". Main later merges only "picked",
+        # after an independent branch forks from a newer point on main.
+        commits = [("base", ""), ("picked", "base"), ("tip", "picked"),
+                   ("trunk", "base"), ("other", "trunk"), ("merge", "trunk picked")]
+        def fake_git(repo, *args):
+            if args[0] == "log":
+                return "".join(f"{h}\t{p}\t{1000 + i}\tfeat: {h}\0"
+                               for i, (h, p) in enumerate(commits))
+            if args[0] == "rev-list":
+                return "merge\ntrunk\nbase\n"
+            if args[:2] == ("remote", "get-url"):
+                return "https://example.invalid/demo.git\n"
+            self.fail(args)
+
+        main = runpy.run_path(str(LANES))["main"]
+        out = StringIO()
+        with patch.dict(main.__globals__, git=fake_git), redirect_stdout(out), \
+             patch.object(sys, "argv", ["lanes.py", "demo", "--since", "0",
+                                        "--until", "2000", "--branch", "main"]):
+            main()
+        night = json.loads(out.getvalue())
+        base, picked, tip, trunk, other, merge = night["commits"]
+        self.assertEqual(merge["p"], [trunk["x"], picked["x"]])
+        self.assertEqual(picked["lane"], tip["lane"])
+        self.assertNotEqual(picked["lane"], other["lane"])
+        spans = {s["lane"]: s["span"] for s in night["segments"]}
+        self.assertEqual(spans[picked["lane"]], [base["x"], merge["x"]])
+        self.assertEqual(spans[other["lane"]], [trunk["x"], other["x"]])
+
+
 if __name__ == "__main__":
     unittest.main()
