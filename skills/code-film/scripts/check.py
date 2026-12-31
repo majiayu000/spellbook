@@ -23,8 +23,16 @@ ap.add_argument("--level", action="append", default=[])
 a = ap.parse_args()
 html, mp4 = Path(a.html).resolve(), Path(a.mp4).resolve()
 
-print(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,width,height,r_frame_rate,nb_frames,bit_rate:format=duration", "-of", "compact", str(mp4)], capture_output=True, text=True).stdout.strip())
-loud = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(mp4), "-af", "ebur128=peak=true", "-f", "null", "-"], capture_output=True, text=True).stderr
+def measure(command):
+    result = subprocess.run(command, capture_output=True, text=True)
+    if result.returncode:
+        detail = result.stderr.strip()
+        raise SystemExit(f"{command[0]} failed (exit {result.returncode})" + (f": {detail}" if detail else ""))
+    return result
+
+
+print(measure(["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,width,height,r_frame_rate,nb_frames,bit_rate:format=duration", "-of", "compact", str(mp4)]).stdout.strip())
+loud = measure(["ffmpeg", "-hide_banner", "-nostats", "-i", str(mp4), "-af", "ebur128=peak=true", "-f", "null", "-"]).stderr
 for line in loud.splitlines():
     if line.strip().startswith(("I:", "Peak:")):
         print(line.strip())
