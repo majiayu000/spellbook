@@ -48,6 +48,41 @@ class PathSafetyTests(unittest.TestCase):
                 root.resolve() / "dist" / "safe-skill.skill",
             )
 
+    def test_safe_output_path_rejects_symlinks_resolving_outside_base(self):
+        with TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            base = root / "base"
+            outside = root / "outside"
+            base.mkdir()
+            outside.mkdir()
+            sentinel = outside / "sentinel.txt"
+            sentinel.write_text("unchanged", encoding="utf-8")
+            try:
+                (base / "file-link").symlink_to(sentinel)
+                (base / "directory-link").symlink_to(outside, target_is_directory=True)
+                (base / "dangling-link").symlink_to(outside / "future.txt")
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"symlinks are not available: {exc}")
+            for candidate in ("file-link", "directory-link/new.txt", "dangling-link"):
+                with self.subTest(candidate=candidate), self.assertRaises(path_safety.UnsafePathError):
+                    path_safety.safe_output_path(base, candidate)
+            self.assertEqual(sentinel.read_text(encoding="utf-8"), "unchanged")
+            self.assertFalse((outside / "new.txt").exists())
+            self.assertFalse((outside / "future.txt").exists())
+
+    def test_safe_output_path_preserves_lexical_path_for_internal_symlinks(self):
+        with TemporaryDirectory() as temp_dir:
+            base = Path(temp_dir).resolve()
+            (base / "existing").mkdir()
+            try:
+                (base / "internal-link").symlink_to(base / "existing", target_is_directory=True)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"symlinks are not available: {exc}")
+            self.assertEqual(
+                path_safety.safe_output_path(base, "internal-link/new.txt"),
+                base / "internal-link" / "new.txt",
+            )
+
     def test_safe_archive_name_rejects_traversal_payloads(self):
         for payload in [
             ("../pwned",),
