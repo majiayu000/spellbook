@@ -82,22 +82,39 @@ def color_scale(brand_rgb: tuple[int, int, int]) -> dict[str, str]:
         for key, lightness in stops.items()
     }
     # Keep existing stops wherever possible. Inserting the exact brand at 500
-    # can otherwise turn a tint darker or a shade lighter. Stretch only an
-    # inverted side from the true brand towards white or black, preserving
+    # can otherwise invert or collapse a neighboring stop. Stretch only
+    # that side from the true brand towards white or black, preserving
     # the relative spacing of the stops. Compare after 8-bit rounding.
     lighter = parse_hex_color(scale["400"])
     darker = parse_hex_color(scale["600"])
     anchor = stops["500"]
-    if reverses_order(lighter, brand_rgb):
+    if lighter == brand_rgb or reverses_order(lighter, brand_rgb):
         for key, level in stops.items():
             if level > anchor:
                 adjusted = 1 - (1 - brand_lightness) * (1 - level) / (1 - anchor)
                 scale[key] = to_hex(colorsys.hls_to_rgb(hue, adjusted, saturation))
-    if reverses_order(brand_rgb, darker):
+    if darker == brand_rgb or reverses_order(brand_rgb, darker):
         for key, level in stops.items():
             if level < anchor:
                 adjusted = brand_lightness * level / anchor
                 scale[key] = to_hex(colorsys.hls_to_rgb(hue, adjusted, saturation))
+    # Close to black or white, the nearest stop can still round to the
+    # exact brand after stretching. Move one RGB step toward the endpoint
+    # and raise/lower only stops needed to retain their monotonic order.
+    for nearest, direction in (("400", 1), ("600", -1)):
+        if scale[nearest] != brand_hex:
+            continue
+        boundary = tuple(max(0, min(255, channel + direction)) for channel in brand_rgb)
+        if boundary == brand_rgb:
+            continue
+        boundary_hex = "#" + "".join(f"{channel:02x}" for channel in boundary)
+        for key, level in stops.items():
+            if direction * (level - anchor) <= 0:
+                continue
+            rgb = parse_hex_color(scale[key])
+            if (reverses_order(rgb, boundary) if direction > 0
+                    else reverses_order(boundary, rgb)):
+                scale[key] = boundary_hex
     scale["500"] = brand_hex
     return scale
 
