@@ -171,7 +171,7 @@ def analyze():
         if likes > 0:
             fav_like_ratios.append(f.get("favorites", 0) / likes)
 
-    avg_fav_ratio = sum(fav_like_ratios) / len(fav_like_ratios) if fav_like_ratios else 0
+    avg_fav_ratio = sum(fav_like_ratios) / len(fav_like_ratios) if fav_like_ratios else None
 
     # 领域分布
     domain_counter = Counter(f.get("domain", "未分类") for f in feeds)
@@ -220,7 +220,7 @@ def analyze():
             "avg_likes": round(avg_likes, 1),
             "avg_favorites": round(avg_favs, 1),
             "avg_comments": round(avg_comments, 1),
-            "avg_fav_like_ratio": round(avg_fav_ratio, 2),
+            "avg_fav_like_ratio": round(avg_fav_ratio, 2) if avg_fav_ratio is not None else None,
         },
         "domains": dict(domain_counter.most_common()),
         "title_types": dict(title_type_counter.most_common()),
@@ -242,6 +242,8 @@ def _generate_summary(insights: dict, feeds: list):
     """生成 markdown 格式的分析摘要"""
     DB_DIR.mkdir(parents=True, exist_ok=True)
 
+    ratio = insights["engagement"]["avg_fav_like_ratio"]
+    ratio_display = "不适用（无点赞数大于 0 的笔记）" if ratio is None else ratio
     lines = [
         "# 小红书高赞笔记分析摘要",
         "",
@@ -256,7 +258,7 @@ def _generate_summary(insights: dict, feeds: list):
         f"| 赞 | {insights['engagement']['avg_likes']} |",
         f"| 收藏 | {insights['engagement']['avg_favorites']} |",
         f"| 评论 | {insights['engagement']['avg_comments']} |",
-        f"| 收藏/赞比 | {insights['engagement']['avg_fav_like_ratio']} |",
+        f"| 收藏/赞比 | {ratio_display} |",
         "",
     ]
 
