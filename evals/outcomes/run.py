@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import math
 import subprocess
 import tempfile
 import time
@@ -39,6 +40,23 @@ def prompt(case: dict, arm: str) -> str:
     return "\n\n".join(parts)
 
 
+def unique_event_fields(pairs: list[tuple[str, object]]) -> dict:
+    """Reject ambiguous JSON members instead of keeping their last value."""
+    event = {}
+    for key, value in pairs:
+        if key in event:
+            raise ValueError("duplicate JSON event field")
+        event[key] = value
+    return event
+
+
+def finite_event_number(raw: str) -> float:
+    number = float(raw)
+    if not math.isfinite(number):
+        raise ValueError("non-finite JSON event number")
+    return number
+
+
 def measure(text: str, model: str, output: Path) -> dict:
     command = [
         "codex", "exec", "--ignore-user-config", "--ephemeral", "--skip-git-repo-check",
@@ -71,7 +89,10 @@ def measure(text: str, model: str, output: Path) -> dict:
         if not line.strip():
             continue
         try:
-            event = json.loads(line)
+            event = json.loads(
+                line, object_pairs_hook=unique_event_fields,
+                parse_float=finite_event_number, parse_constant=finite_event_number,
+            )
         except (ValueError, RecursionError):
             return {**result, "status": "invalid_event"}
         if not isinstance(event, dict) or not isinstance(event.get("type"), str):
