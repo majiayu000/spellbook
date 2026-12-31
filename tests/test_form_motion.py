@@ -102,19 +102,28 @@ class FormMotionDampingTests(unittest.TestCase):
 const assert = require('node:assert/strict');
 const factory = new Function('window', 'performance', 'requestAnimationFrame',
   'cancelAnimationFrame', 'reduced', require('node:fs').readFileSync(0, 'utf8'));
-for (const action of ['retarget', 'dispose', 'restart']) {
+for (const action of ['retarget', 'dispose', 'restart', 'restart-throw', 'throw']) {
   let spring, frames = 0, id = 0, now = 0;
   const queue = new Map(), reduced = {matches: false};
   const Motion = factory({matchMedia: () => reduced}, {now: () => now},
     cb => { queue.set(++id, cb); return id; }, n => queue.delete(n), reduced);
   spring = new Motion({x: 0}, () => {
     if (++frames !== 2) return;
+    if (action === 'throw') throw Error('synthetic draw failure');
     if (action !== 'retarget') spring.dispose();
     if (action !== 'dispose') spring.set({x: 20});
+    if (action === 'restart-throw') throw Error('synthetic draw failure');
   });
   spring.set({x: 10});
   const [[first, tick]] = queue;
-  queue.delete(first); now = 16; tick();
+  queue.delete(first); now = 16;
+  if (action.endsWith('throw')) {
+    assert.throws(() => tick(), /synthetic draw failure/);
+    if (action === 'throw') {
+      assert.equal(queue.size, 0, 'failed draw queued no replacement');
+      spring.set({x: 20});
+    }
+  } else tick();
   assert.equal(queue.size, action === 'dispose' ? 0 : 1, action);
   spring.dispose();
   assert.equal(queue.size, 0, action + ' cleanup');

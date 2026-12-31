@@ -55,7 +55,13 @@
       if (this.raf) return;
       const tick = () => {
         const active = this.raf;
-        this.draw();
+        try {
+          this.draw();
+        } catch (error) {
+          // A failed draw must not leave a consumed frame blocking future starts.
+          if (this.raf === active) this.raf = 0;
+          throw error;
+        }
         // A render may retarget this frame, or dispose and start another one.
         if (this.raf !== active) return;
         this.raf = this.settled() ? 0 : requestAnimationFrame(tick);
