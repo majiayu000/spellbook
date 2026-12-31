@@ -13,8 +13,7 @@ SKILL = Path(__file__).resolve().parent.parent
 ARGS = ["--ignore-gpu-blocklist"] + (["--use-angle=metal"] if sys.platform == "darwin" else [])
 
 
-def sheets(out):
-    frames = sorted(out.glob("t*.jpg"))
+def sheets(out, frames):
     for i in range(0, len(frames), 12):
         part = frames[i:i + 12]
         inputs = [a for f in part for a in ("-i", str(f))]
@@ -40,11 +39,21 @@ def render(html, out, times, samples):
             page.wait_for_function("window.__ready===true", timeout=60000)
         except Exception:
             sys.exit("Film did not start:\n" + "\n".join(logs[:10]))
-        for t in times:
+        # Keep chronological order independently of filename width or rounding.
+        # Preserve the usual names, but suffix collisions rather than losing frames.
+        frames = []
+        name_counts = {}
+        for t in sorted(times):
+            stem = f"t{t:06.2f}"
+            count = name_counts.get(stem, 0) + 1
+            name_counts[stem] = count
+            name = stem if count == 1 else f"{stem}-{count}"
+            frame = out / f"{name}.jpg"
             data = page.evaluate("([t, n]) => { window.renderFrame(t * 60, n, 60); return document.querySelector('canvas').toDataURL('image/jpeg', .92); }", [t, samples])
-            (out / f"t{t:06.2f}.jpg").write_bytes(base64.b64decode(data.split(",")[1]))
+            frame.write_bytes(base64.b64decode(data.split(",")[1]))
+            frames.append(frame)
         browser.close()
-    sheets(out)
+    sheets(out, frames)
     return logs
 
 
