@@ -315,7 +315,8 @@ def validate_document(
             if dimension_id in seen_dimensions:
                 errors.append(f"duplicate dimension id: {dimension_id}")
             seen_dimensions.add(dimension_id)
-            dimensions_by_id[dimension_id] = dimension
+            if dimension_id in CHECK_IDS_BY_DIMENSION:
+                dimensions_by_id[dimension_id] = dimension
         if status and status not in DIMENSION_STATUSES:
             errors.append(f"{location}.status is invalid")
         if evidence_state and evidence_state not in EVIDENCE_STATES:
@@ -357,7 +358,8 @@ def validate_document(
         finding_refs = _require_list(check.get("finding_refs"), f"{location}.finding_refs", errors)
         if any(not isinstance(value, str) or not value for value in finding_refs):
             errors.append(f"{location}.finding_refs must contain non-empty strings")
-        if len(set(finding_refs)) != len(finding_refs):
+        string_finding_refs = [value for value in finding_refs if isinstance(value, str)]
+        if len(set(string_finding_refs)) != len(string_finding_refs):
             errors.append(f"{location}.finding_refs must not contain duplicates")
         if check_id:
             if check_id not in CHECK_IDS:
@@ -365,7 +367,7 @@ def validate_document(
             if check_id in checks_by_id:
                 errors.append(f"duplicate check id: {check_id}")
             checks_by_id[check_id] = check
-            check_finding_refs[check_id] = {str(value) for value in finding_refs if isinstance(value, str)}
+            check_finding_refs[check_id] = set(string_finding_refs)
         if dimension_id not in DIMENSION_IDS:
             errors.append(f"{location}.dimension is invalid")
         elif check_id and check_id not in CHECK_IDS_BY_DIMENSION[dimension_id]:
@@ -401,7 +403,8 @@ def validate_document(
         ceilings = [
             EVIDENCE_SCORE_CEILINGS[str(check.get("evidence_state"))]
             for check in applicable_checks
-            if check.get("evidence_state") in EVIDENCE_SCORE_CEILINGS
+            if isinstance(check.get("evidence_state"), str)
+            and check.get("evidence_state") in EVIDENCE_SCORE_CEILINGS
         ]
         score = dimension.get("score")
         if isinstance(score, int) and not isinstance(score, bool):
@@ -409,7 +412,7 @@ def validate_document(
             if score > ceiling:
                 errors.append(f"dimension {dimension_id}.score exceeds evidence ceiling {ceiling}")
         if dimension.get("status") == "healthy" and any(
-            isinstance(check, dict) and check.get("status") not in {"healthy", "not_applicable"}
+            isinstance(check, dict) and check.get("status") not in ("healthy", "not_applicable")
             for check in dimension_checks
         ):
             errors.append(f"dimension {dimension_id} cannot be healthy while a check is unresolved")
@@ -518,7 +521,8 @@ def validate_document(
     for index, finding_id in enumerate(priority_moves):
         if not isinstance(finding_id, str) or finding_id not in finding_ids:
             errors.append(f"priority_moves[{index}] must reference an existing finding id")
-    if len(set(priority_moves)) != len(priority_moves):
+    string_priority_moves = [value for value in priority_moves if isinstance(value, str)]
+    if len(set(string_priority_moves)) != len(string_priority_moves):
         errors.append("priority_moves must not contain duplicates")
 
     privacy_hits: dict[str, int] = {}
