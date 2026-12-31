@@ -1,4 +1,4 @@
-.PHONY: build run dev test lint fmt check clean db-create db-migrate db-prepare
+.PHONY: build run dev test lint fmt fmt-check check clean db-create db-migrate db-prepare
 
 APP_NAME = myapp
 
@@ -34,8 +34,8 @@ fmt:
 fmt-check:
 	cargo fmt --check
 
-# Run all checks
-check: fmt lint test
+# Run all checks without modifying source
+check: fmt-check lint test
 	@echo "All checks passed!"
 
 # Clean build artifacts
