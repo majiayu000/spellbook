@@ -27,9 +27,16 @@ def split_eval_set(eval_set: list[dict], holdout: float, seed: int = 42) -> tupl
     """Split eval set into train and test sets, stratified by should_trigger."""
     random.seed(seed)
 
-    # Separate by should_trigger
-    trigger = [e for e in eval_set if e["should_trigger"]]
-    no_trigger = [e for e in eval_set if not e["should_trigger"]]
+    # run_eval pools observations by exact query text. Assign the whole
+    # group to one split, keeping every row (and hence every requested run).
+    groups = {}
+    for row in eval_set:
+        group = groups.setdefault(row["query"], [])
+        if group and group[0]["should_trigger"] != row["should_trigger"]:
+            raise ValueError(f"conflicting should_trigger labels for {row['query']!r}")
+        group.append(row)
+    trigger = [g for g in groups.values() if g[0]["should_trigger"]]
+    no_trigger = [g for g in groups.values() if not g[0]["should_trigger"]]
 
     # Shuffle each group
     random.shuffle(trigger)
@@ -47,10 +54,11 @@ def split_eval_set(eval_set: list[dict], holdout: float, seed: int = 42) -> tupl
     # Keep a real training observation and honor the requested test split.
     if test_set and not train_set:
         if len(test_set) == 1:
-            raise ValueError("Holdout needs at least two queries; use --holdout 0 for one query")
+            raise ValueError("Holdout needs at least two distinct queries; use --holdout 0 for one query")
         train_set.append(test_set.pop(random.randrange(len(test_set))))
 
-    return train_set, test_set
+    return ([row for group in train_set for row in group],
+            [row for group in test_set for row in group])
 
 
 def run_loop(
