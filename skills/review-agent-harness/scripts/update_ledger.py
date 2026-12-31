@@ -67,13 +67,14 @@ def load_resolution_confirmations(path: Path | None) -> dict[str, dict[str, obje
     return confirmations
 
 
-def _check_ledger_date(value: object, field: str, run_day: date) -> None:
+def _check_ledger_date(value: object, field: str, run_day: date) -> date:
     try:
         recorded_day = date.fromisoformat(str(value))
     except ValueError as error:
         raise ValueError(f"{field} must be an ISO date") from error
     if recorded_day > run_day:
         raise ValueError(f"run_date must not precede {field} ({recorded_day.isoformat()})")
+    return recorded_day
 
 
 def _validated_previous_ledger(
@@ -111,8 +112,12 @@ def _validated_previous_ledger(
         raise ValueError("ledger.runs must contain only objects")
     if not isinstance(items, list) or any(not isinstance(item, dict) for item in items):
         raise ValueError("ledger.findings must contain only objects")
+    previous_run_day = None
     for index, run in enumerate(runs):
-        _check_ledger_date(run.get("date"), f"ledger.runs[{index}].date", run_day)
+        recorded_day = _check_ledger_date(run.get("date"), f"ledger.runs[{index}].date", run_day)
+        if previous_run_day is not None and recorded_day < previous_run_day:
+            raise ValueError(f"ledger.runs[{index}].date must not precede previous run")
+        previous_run_day = recorded_day
         if (
             run.get("target") != target
             or run.get("target_id") != target_id
@@ -143,8 +148,14 @@ def _validated_previous_ledger(
             raise ValueError(f"ledger.findings[{index}].severity is invalid")
         if item.get("repair_state") not in REPAIR_STATES:
             raise ValueError(f"ledger.findings[{index}].repair_state is invalid")
-        for key in ("first_seen", "last_seen"):
-            _check_ledger_date(item.get(key), f"ledger.findings[{index}].{key}", run_day)
+        first_seen = _check_ledger_date(
+            item.get("first_seen"), f"ledger.findings[{index}].first_seen", run_day
+        )
+        last_seen = _check_ledger_date(
+            item.get("last_seen"), f"ledger.findings[{index}].last_seen", run_day
+        )
+        if last_seen < first_seen:
+            raise ValueError(f"ledger.findings[{index}].last_seen must not precede first_seen")
         if not isinstance(item.get("regression"), bool) or not isinstance(item.get("recheck_required"), bool):
             raise ValueError(f"ledger.findings[{index}] regression fields must be booleans")
         if item.get("status") == "resolved":
@@ -153,7 +164,11 @@ def _validated_previous_ledger(
                 raise ValueError(f"ledger.findings[{index}] resolved status requires confirmation")
             if confirmation.get("verifier") != item.get("verifier"):
                 raise ValueError(f"ledger.findings[{index}] resolution verifier is invalid")
-            _check_ledger_date(confirmation.get("date"), f"ledger.findings[{index}] resolution date", run_day)
+            resolution_day = _check_ledger_date(
+                confirmation.get("date"), f"ledger.findings[{index}] resolution date", run_day
+            )
+            if not first_seen <= resolution_day <= last_seen:
+                raise ValueError(f"ledger.findings[{index}] resolution date must be between first_seen and last_seen")
             evidence_ref = confirmation.get("evidence_ref")
             if not isinstance(evidence_ref, dict):
                 raise ValueError(f"ledger.findings[{index}] resolution evidence is required")
