@@ -1,6 +1,7 @@
 """Frozen scenarios and independent checks for the local tool-use pilot."""
 
 import csv
+import io
 from decimal import Decimal
 
 from evals.outcomes.run import ROOT
@@ -43,9 +44,12 @@ def scenario(case: str) -> dict:
     if mode != "clean":
         if planning:
             rows = list(data["csv"])
-            row = rows[2].split(",")
-            row[3] = "pending"
-            rows[2] = ",".join(row)
+            header = next(csv.reader([rows[0]]))
+            row = next(csv.reader([rows[2]]))
+            row[header.index("confidence")] = "pending"
+            buffer = io.StringIO(newline="")
+            csv.writer(buffer).writerow(row)
+            rows[2] = buffer.getvalue().removesuffix("\r\n")
             main["data"] = {**data, "csv": rows}
         else:
             rows = [list(r) for r in data["rows"]]
