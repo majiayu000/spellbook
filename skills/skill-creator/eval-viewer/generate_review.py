@@ -327,7 +327,9 @@ def generate_html(
     if benchmark:
         embedded["benchmark"] = benchmark
 
-    data_json = json.dumps(embedded)
+    # The HTML parser recognizes script delimiters before the JavaScript parser
+    # reads JSON strings. Escape literal tag openers without changing their value.
+    data_json = json.dumps(embedded).replace("<", r"\u003c")
 
     return template.replace("/*__EMBEDDED_DATA__*/", f"const EMBEDDED_DATA = {data_json};")
 
