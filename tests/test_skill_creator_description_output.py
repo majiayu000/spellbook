@@ -52,6 +52,8 @@ class DescriptionOutputTests(TestCase):
             ("nested-tags", [blocks(tag(tag(desc)))], None),
             ("wrong-case-tags", [blocks("<NEW_DESCRIPTION>" + desc + "</NEW_DESCRIPTION>")], None),
             ("tag-attributes", [blocks('<new_description lang="en">' + desc + "</new_description>")], None),
+            ("whitespace-broken-tags", [blocks("< new_description>" + desc + "</ new_description>")], None),
+            ("whitespace-broken-long-no-retry", [blocks("< new_description>" + "x" * 1100 + "</ new_description>")], None),
             ("malformed-rewrite", [long, blocks("<new_description>" + desc)], None),
             ("multiple-rewrite", [long, blocks(tag(desc) + tag(desc))], None),
             ("malformed-long-no-retry", [blocks("<new_description>" + "x" * 1100)], None),

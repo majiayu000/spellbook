@@ -23,7 +23,7 @@ class InvalidGeneratedDescription(ValueError):
 def _parse_generated_description(text: str) -> str:
     # Preserve plain-text legacy responses, but do not treat broken or
     # conflicting protocol tags as a usable description.
-    markers = re.findall(r"</?new_description\b", text, flags=re.IGNORECASE)
+    markers = re.findall(r"<\s*/?\s*new_description\b", text, flags=re.IGNORECASE)
     if markers:
         match = re.search(r"<new_description>(.*?)</new_description>", text, re.DOTALL)
         if len(markers) != 2 or match is None:
