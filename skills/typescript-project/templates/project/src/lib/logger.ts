@@ -50,9 +50,11 @@ class Logger {
       service: this.service,
     };
 
+    const { timestamp, level: eventLevel, message: eventMessage, service: _service, ...details } =
+      entry;
     const output = config.isDev
-      ? `[${entry.timestamp}] ${level.toUpperCase().padEnd(5)} ${message} ${
-          data ? JSON.stringify(data) : ''
+      ? `[${timestamp}] ${eventLevel.toUpperCase().padEnd(5)} ${eventMessage} ${
+          Object.keys(details).length > 0 ? JSON.stringify(details) : ''
         }`
       : JSON.stringify(entry);
 
