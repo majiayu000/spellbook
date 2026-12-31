@@ -1,4 +1,6 @@
 use anyhow::{Context, Result};
+use std::fs::OpenOptions;
+use std::io::Write;
 use std::path::Path;
 use tracing::{info, warn};
 
@@ -45,7 +47,13 @@ fn process_file(input: &Path, output: &Path, format: &OutputFormat) -> Result<()
     // Process content (placeholder)
     let processed = content.to_uppercase();
 
-    std::fs::write(&output_path, processed)
+    // Create atomically without replacing existing files, including input aliases.
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&output_path)
+        .with_context(|| format!("failed to create new output: {}", output_path.display()))?;
+    file.write_all(processed.as_bytes())
         .with_context(|| format!("failed to write: {}", output_path.display()))?;
 
     info!("Wrote: {}", output_path.display());
