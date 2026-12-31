@@ -159,9 +159,14 @@ def main() -> int:
         brand = tags.get("major_brand", "")
         compatible = tags.get("compatible_brands", "")
         mp4_brands = {"mp41", "mp42"}
+        mobile_brands = {"3gp4": "3gp", "3g2a": "3g2"}
         if brand == "qt  ":
             actual_containers = ["mov"]
             reported_container = "mov (QuickTime)"
+        elif brand in mobile_brands:
+            # Known 3GP/3G2 outputs share the demuxer, not its other delivery formats.
+            reported_container = mobile_brands[brand]
+            actual_containers = [reported_container]
         elif brand in mp4_brands or (
             brand.startswith("iso") and
             any(compatible[i:i + 4] in mp4_brands for i in range(0, len(compatible), 4))
