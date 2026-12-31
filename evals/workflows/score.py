@@ -45,11 +45,16 @@ def script_errors(data: dict, output: dict) -> list[str]:
     if "csv" in data:
         expected = priorities(data)
         features = output["features"]
-        return differences(expected, {
+        errors = differences(expected, {
             "ranking": [[r["name"], r["rice_score"]] for r in features],
-            "selected": [r["name"] for r in features if r["selected"]],
-        }) + (["roadmap"] if [r["name"] for r in output["roadmap"]] != expected["selected"] else [])
+            "selected": [r["name"] for r in features if r["selected"] is True],
+        })
+        if any(type(r["selected"]) is not bool for r in features) and "selected" not in errors:
+            errors.append("selected")
+        return errors + (["roadmap"] if [r["name"] for r in output["roadmap"]] != expected["selected"] else [])
     actual = [(r["full_name"], r["period_stars"]) if r else None for r in output["items"]]
+    if any(r and type(r["period_stars"]) is not int for r in output["items"]):
+        return ["period_stars"]
     return [] if actual == gains(data) else ["period_stars"]
 
 
