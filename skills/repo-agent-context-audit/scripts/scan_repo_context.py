@@ -51,10 +51,28 @@ SPEC_NAMES = {
 
 def iter_files(root: Path):
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [d for d in dirnames if d not in IGNORE_DIRS]
         current = Path(dirpath)
+        dirnames[:] = [
+            d for d in dirnames
+            if d not in IGNORE_DIRS and not (current / d).is_symlink()
+        ]
         for filename in filenames:
-            yield current / filename
+            path = current / filename
+            if path.is_symlink():
+                # A repository context link may point to a local router, but
+                # must not extend the scan to another checkout or the host.
+                try:
+                    target = path.resolve(strict=True)
+                    relative = target.relative_to(root)
+                except (OSError, RuntimeError, ValueError):
+                    continue
+                if any(part in IGNORE_DIRS for part in relative.parts[:-1]):
+                    continue
+            else:
+                target = path
+            # Skip dangling links and non-regular files (such as FIFOs).
+            if target.is_file():
+                yield path
 
 
 def rel(path: Path, root: Path) -> str:
