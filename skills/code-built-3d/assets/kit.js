@@ -234,13 +234,21 @@ export function labels(stage, layer) {
 /* ---------- endless chunks ---------- */
 // Keeps chunks [i - behind, i + ahead] alive around a moving coordinate; make(i) builds one, drop(i, obj) frees it.
 export function streamer({ size, ahead = 3, behind = 2, make, drop }) {
+  if (!Number.isFinite(size) || size <= 0) throw new RangeError('streamer size must be finite and positive');
+  if (!Number.isSafeInteger(ahead) || ahead < 0 || !Number.isSafeInteger(behind) || behind < 0)
+    throw new RangeError('streamer horizons must be nonnegative safe integers');
   const live = new Map();
   return {
     live,
     update(coord) {
-      const c = Math.floor(coord / size);
-      for (let i = c - behind; i <= c + ahead; i++) if (!live.has(i)) live.set(i, make(i));
-      for (const [i, o] of live) if (i < c - behind || i > c + ahead) { drop(i, o); live.delete(i); }
+      if (!Number.isFinite(coord)) throw new RangeError('streamer coordinate must be finite');
+      const c = Math.floor(coord / size), first = c - behind, last = c + ahead;
+      // Beyond the safe integer range, i++ may not advance. Validate the full
+      // window before invoking callbacks or changing the current chunks.
+      if (!Number.isSafeInteger(first) || !Number.isSafeInteger(last))
+        throw new RangeError('streamer chunk bounds must be safe integers');
+      for (let i = first; i <= last; i++) if (!live.has(i)) live.set(i, make(i));
+      for (const [i, o] of live) if (i < first || i > last) { drop(i, o); live.delete(i); }
     },
   };
 }
