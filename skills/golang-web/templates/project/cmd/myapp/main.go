@@ -25,7 +25,7 @@ func main() {
 	cfg := configs.Load()
 
 	// Initialize database
-	db, err := database.New(cfg.Database)
+	db, err := database.New(database.Config(cfg.Database))
 	if err != nil {
 		slog.Error("failed to connect to database", "error", err)
 		os.Exit(1)
