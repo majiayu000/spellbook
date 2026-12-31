@@ -109,14 +109,19 @@ Example:
 SOM = 10 × 20 × 0.25 × $10,000 = $500,000 (Year 1)
 
 ## Method 3: Customer Acquisition
-SOM = Marketing spend / CAC × LTV
+For the contribution from one year's newly acquired customers:
+Annualized SOM = Annual acquisition spend / CAC × Annual revenue per customer
 
 Example:
-- Annual marketing budget: $500,000
-- CAC: $5,000
+- Annual acquisition budget: $500,000 (total for one year, using the same acquisition costs as CAC)
+- CAC: $5,000 per acquired customer
 - Customers acquired: 100
-- ARPU: $10,000
-- SOM = 100 × $10,000 = $1 million
+- Annual revenue per customer: $10,000/year
+- Annualized SOM = 100 × $10,000/year = $1 million/year
+
+This estimates the new-customer cohort's annualized revenue run rate, assuming
+those customers remain active at that rate. It is not revenue recognized during the acquisition year.
+LTV spans the customer lifetime; substituting it would change the time horizon.
 ```
 
 ### Best Practices (2025)
